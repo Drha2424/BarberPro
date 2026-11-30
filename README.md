@@ -104,6 +104,8 @@ ORM yang dipakai model adalah Eloquent. Migrasi dijalankan dengan Artisan. Konek
 
 ## Setup lokal
 
+Endpoint layanan, slot waktu, dan reservasi belum bisa dipakai: migrasi tabel itu tidak ada di repositori. Migrasi `users` tidak selaras dengan model `User` (UUID, `phone`, `role`). Token Sanctum memakai `morphs('tokenable')` (kolom id integer), jadi pembuatan token saat login atau registrasi bisa gagal sampai skema ini diperbaiki.
+
 ```bash
 git clone https://github.com/Drha2424/BarberPro.git
 cd BarberPro
