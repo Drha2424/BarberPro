@@ -1,17 +1,19 @@
 <?php
 
+use App\Database\MigrationLedger;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    private const KEY = '0001_01_01_000005_create_time_slots_table';
+
     /**
      * Run the migrations.
      */
     public function up(): void
     {
-        Schema::create('time_slots', function (Blueprint $table) {
+        MigrationLedger::createTableIfMissing(self::KEY, 'time_slots', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->time('slot_time')->unique();
             $table->unsignedTinyInteger('capacity');
@@ -25,6 +27,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('time_slots');
+        MigrationLedger::dropTableIfCreated(self::KEY, 'time_slots');
     }
 };

@@ -1,17 +1,19 @@
 <?php
 
+use App\Database\MigrationLedger;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    private const KEY = '0001_01_01_000004_create_services_table';
+
     /**
      * Run the migrations.
      */
     public function up(): void
     {
-        Schema::create('services', function (Blueprint $table) {
+        MigrationLedger::createTableIfMissing(self::KEY, 'services', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('name');
             $table->text('description')->nullable();
@@ -29,6 +31,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('services');
+        MigrationLedger::dropTableIfCreated(self::KEY, 'services');
     }
 };
