@@ -1,6 +1,6 @@
 # BarberPro
 
-API reservasi layanan. Pelanggan dapat melihat layanan aktif, mengecek sisa kapasitas slot pada satu tanggal, mendaftar, masuk, membuat reservasi, dan mengatur ulang kata sandi. Admin dapat mengelola layanan, slot waktu, serta status reservasi dan status pembayaran.
+API reservasi layanan. Pelanggan dapat melihat layanan aktif, mengecek sisa kapasitas slot pada satu tanggal, mendaftar, masuk, membuat reservasi, dan mengatur ulang kata sandi. Admin dapat melihat ringkasan dashboard, mengelola layanan dan slot waktu, serta mengubah status reservasi lewat dua langkah: konfirmasi pembayaran, lalu penyelesaian.
 
 Nama `BarberPro` ada di `package-lock.json`. `composer.json` masih memakai nama paket `laravel/laravel`. Antarmuka pemesanan tidak ada di repositori ini: halaman web hanya view selamat datang bawaan Laravel, dan aset JavaScript hanya memasang Axios.
 
@@ -36,10 +36,11 @@ Grup ini memakai middleware `auth:sanctum`. Kirim token dari login atau registra
 
 ### Admin
 
-Grup `/api/admin` memakai `auth:sanctum` dan alias middleware `admin` (`App\Http\Middleware\EnsureAdmin`). Alias itu mengizinkan pengguna yang `role`-nya persis `admin`. Repositori ini tidak memiliki endpoint atau seeder yang mengisi `role` tersebut.
+Grup `/api/admin` memakai `auth:sanctum` dan alias middleware `admin` (`App\Http\Middleware\EnsureAdmin`). Alias itu mengizinkan pengguna yang `role`-nya persis `admin`. Seeder lokal membuat satu akun admin; lihat bagian migrasi.
 
 | Metode | Path | Perilaku |
 | --- | --- | --- |
+| `GET` | `/api/admin/dashboard` | Ringkasan untuk admin yang sudah login. |
 | `GET` | `/api/admin/services` | Semua layanan, termasuk yang nonaktif. |
 | `POST` | `/api/admin/services` | Membuat layanan. |
 | `PUT` | `/api/admin/services/{id}` | Memperbarui layanan. |
@@ -50,9 +51,24 @@ Grup `/api/admin` memakai `auth:sanctum` dan alias middleware `admin` (`App\Http
 | `DELETE` | `/api/admin/slots/{id}` | Menghapus slot. |
 | `GET` | `/api/admin/reservations` | Daftar reservasi, 20 baris per halaman. Filter opsional: `date`, `status`, `payment_status`. |
 | `GET` | `/api/admin/reservations/{id}` | Detail satu reservasi. |
-| `PUT` | `/api/admin/reservations/{id}` | Mengubah `status` dan/atau `payment_status` saja. |
+| `PUT` | `/api/admin/reservations/{id}` | Mengubah `status` dan/atau `payment_status` saja, dengan aturan dua langkah di bawah. |
 
-Nilai `status` reservasi: `Pending`, `Confirmed`, `Cancelled`, `Completed`. Nilai `payment_status`: `Pending`, `Paid`, `Refunded`.
+Nilai `status` reservasi: `Pending`, `Confirmed`, `Cancelled`, `Completed`. Nilai `payment_status`: `Pending`, `Paid`, `Refunded`. Label tampilan seperti `Selesai` atau `Belum dibayar` ditolak dengan `422`.
+
+`GET /api/admin/dashboard` memakai `DashboardController::index`. Tanggal "hari ini" dihitung dengan `Asia/Makassar` (`DashboardController::BUSINESS_TIMEZONE`), tidak mengikuti UTC. Isi `data`:
+
+| Field | Isi |
+| --- | --- |
+| `total_reservations` | Jumlah semua reservasi. |
+| `total_sales` | Jumlah `total_price` yang `payment_status`-nya `Paid` dan `status`-nya bukan `Cancelled`. Bilangan utuh dikembalikan sebagai integer. |
+| `today.date` | Tanggal kalender `Asia/Makassar` (`Y-m-d`). |
+| `today.count` | Jumlah reservasi pada tanggal itu. |
+| `today.reservations` | Semua status pada tanggal itu, urut `booking_time` lalu `id`. Tiap baris: `id`, `customer_name`, `booking_date`, `booking_time`, `service` (`id`, `name`, atau `null`), `payment_status`, `status`. |
+
+`PUT /api/admin/reservations/{id}` lewat `UpdateReservationRequest`:
+
+1. Konfirmasi bayar: `{ "payment_status": "Paid" }`. Hanya jika status masih `Pending` atau `Confirmed` dan `payment_status` masih `Pending`. Status tidak menjadi `Completed`. Jika `status` tidak dikirim dan reservasi masih `Pending`, status naik menjadi `Confirmed`.
+2. Selesai: `{ "status": "Completed" }`. Hanya jika `payment_status` sudah `Paid`. Selain itu jawaban `422`. Mengirim `Paid` dan `Completed` sekaligus juga `422`.
 
 ### Web
 
@@ -61,9 +77,7 @@ Nilai `status` reservasi: `Pending`, `Confirmed`, `Cancelled`, `Completed`. Nila
 | `GET` | `/` | View Blade `welcome` (halaman selamat datang bawaan Laravel). |
 | `GET` | `/up` | Endpoint kesehatan yang didaftarkan di `bootstrap/app.php`. |
 
-Paket Sanctum juga mendaftarkan `GET /sanctum/csrf-cookie` dari service provider-nya. Controller di `app/` menerbitkan token lewat `createToken`, dan `config/sanctum.php` tidak dipublikasikan di repositori.
-
-`App\Http\Controllers\Api\DashboardController` ada, isinya kosong, dan tidak terdaftar di rute mana pun.
+Paket Sanctum juga mendaftarkan `GET /sanctum/csrf-cookie` dari service provider-nya. Controller di `app/` menerbitkan token lewat `createToken`, dan `config/sanctum.php` tidak dipublikasikan di repositori. Tabel token ada di migrasi `0001_01_01_000003_create_personal_access_tokens_table.php` dan memakai `uuidMorphs('tokenable')`.
 
 ## Tech stack
 
@@ -104,8 +118,6 @@ ORM yang dipakai model adalah Eloquent. Migrasi dijalankan dengan Artisan. Konek
 
 ## Setup lokal
 
-Endpoint layanan, slot waktu, dan reservasi belum bisa dipakai: migrasi tabel itu tidak ada di repositori. Migrasi `users` tidak selaras dengan model `User` (UUID, `phone`, `role`). Token Sanctum memakai `morphs('tokenable')` (kolom id integer), jadi pembuatan token saat login atau registrasi bisa gagal sampai skema ini diperbaiki.
-
 ```bash
 git clone https://github.com/Drha2424/BarberPro.git
 cd BarberPro
@@ -113,16 +125,13 @@ composer install
 cp .env.example .env
 php artisan key:generate
 touch database/database.sqlite
-php artisan vendor:publish --tag=sanctum-migrations
 php artisan migrate
 npm install
 ```
 
 `composer install` pada clone tidak menyalin `.env` dan tidak membuat kunci aplikasi. Hook `post-root-package-install` serta `post-create-project-cmd` di `composer.json` hanya berjalan pada `composer create-project`. Hook itu, bila terpicu, menyalin `.env.example`, menjalankan `php artisan key:generate`, membuat `database/database.sqlite` jika belum ada, lalu `php artisan migrate --graceful`.
 
-`database/.gitignore` mengabaikan `*.sqlite*`, jadi berkas basis data tidak ikut ter-commit. `touch` di atas mengisi path bawaan SQLite (`database/database.sqlite`) karena `DB_DATABASE` di `.env.example` dikomentari.
-
-Tag `sanctum-migrations` berasal dari `Laravel\Sanctum\SanctumServiceProvider` pada Sanctum `v4.3.3`. Migrasi `personal_access_tokens` tidak ada di `database/migrations`. Di Laravel `v12.69.2`, `publishesMigrations` hanya mendaftarkan berkas untuk dipublikasikan; `php artisan migrate` tidak memuat migrasi itu dari `vendor` sampai tag tersebut dijalankan.
+`database/.gitignore` mengabaikan `*.sqlite*`, jadi berkas basis data tidak ikut ter-commit. `touch` di atas mengisi path bawaan SQLite (`database/database.sqlite`) karena `DB_DATABASE` di `.env.example` dikomentari. `php artisan migrate` membuat tabel pengguna, layanan, slot, reservasi, token Sanctum, session, cache, dan antrean. Jangan memublikasikan migrasi Sanctum dari paket: berkas di repo sudah memakai `uuidMorphs`.
 
 ### Contoh kunci `.env`
 
@@ -134,6 +143,7 @@ APP_ENV=local
 APP_KEY=
 APP_DEBUG=true
 APP_URL=http://localhost
+APP_TIMEZONE=Asia/Makassar
 
 DB_CONNECTION=sqlite
 # DB_HOST=127.0.0.1
@@ -155,6 +165,8 @@ MAIL_PASSWORD=null
 MAIL_FROM_ADDRESS="hello@example.com"
 MAIL_FROM_NAME="${APP_NAME}"
 ```
+
+`APP_TIMEZONE` di `.env.example` dan bawaan `config/app.php` adalah `Asia/Makassar`. Dashboard mengunci timezone yang sama di konstanta `BUSINESS_TIMEZONE`.
 
 `SESSION_DRIVER`, `QUEUE_CONNECTION`, dan `CACHE_STORE` memakai `database`, jadi migrasi `sessions`, `cache`, dan `jobs` perlu sudah jalan sebelum fitur itu dipakai.
 
@@ -185,46 +197,43 @@ php artisan migrate:fresh --seed
 
 | Perintah | Perilaku |
 | --- | --- |
-| `php artisan migrate` | Menjalankan migrasi yang belum tercatat. Pada Supabase, hanya setelah [PR #2](https://github.com/Drha2424/BarberPro/pull/2) di-merge dan cadangan selesai. |
+| `php artisan migrate` | Menjalankan migrasi yang belum tercatat. Pada Supabase, hanya setelah cadangan. Lihat bagian produksi. |
 | `php artisan db:seed` | Menjalankan `Database\Seeders\DatabaseSeeder`. Hanya untuk database lokal/development. |
 | `php artisan migrate --seed` | Migrasi, lalu seeder yang sama. Hanya untuk database lokal/development. |
 | `php artisan migrate:rollback` | Mengembalikan batch migrasi terakhir. Hanya untuk database lokal/development. |
 | `php artisan migrate:fresh` | Menghapus semua tabel lalu menjalankan seluruh migrasi dari awal. Hanya untuk database lokal/development. |
 | `php artisan migrate:fresh --seed` | Sama seperti `migrate:fresh`, lalu menjalankan seeder. Hanya untuk database lokal/development. |
 
-`php artisan migrate:rollback`, `migrate:reset`, `migrate:refresh`, `migrate:fresh`, dan `db:wipe` hanya untuk database lokal/development. Pada Supabase, `down()` berkas migrasi menjatuhkan tabel yang sudah berisi data.
+`php artisan migrate:rollback`, `migrate:reset`, `migrate:refresh`, `migrate:fresh`, dan `db:wipe` hanya untuk database lokal/development.
 
-Berkas di `database/migrations`:
+Setiap tabel dibuat lewat `App\Database\MigrationLedger` jika belum ada. Objek yang benar-benar dibuat dicatat di tabel `migration_created_objects`. `down()` hanya menjatuhkan objek yang tercatat untuk migrasi itu, bukan tabel bisnis yang sudah ada sebelumnya.
 
-| Berkas | Tabel yang dibuat |
+| Berkas | Yang dilakukan |
 | --- | --- |
-| `0001_01_01_000000_create_users_table.php` | `users`, `password_reset_tokens`, `sessions` |
+| `0001_01_01_000000_create_users_table.php` | `users` (UUID, `phone`, `role` default `customer`), `password_reset_tokens`, `sessions` |
 | `0001_01_01_000001_create_cache_table.php` | `cache`, `cache_locks` |
 | `0001_01_01_000002_create_jobs_table.php` | `jobs`, `job_batches`, `failed_jobs` |
+| `0001_01_01_000003_create_personal_access_tokens_table.php` | `personal_access_tokens` dengan `uuidMorphs('tokenable')` |
+| `0001_01_01_000004_create_services_table.php` | `services` |
+| `0001_01_01_000005_create_time_slots_table.php` | `time_slots` |
+| `0001_01_01_000006_create_reservations_table.php` | `reservations` (`user_id` dan `payment_method` boleh null) |
+| `2026_11_30_120000_align_existing_schema.php` | Menambah `users.email_verified_at`, `users.remember_token`, dan index yang belum ada. Tidak mengubah tipe id atau panjang varchar yang sudah terpakai. |
+| `2026_11_30_120100_enable_row_level_security.php` | Hanya pada `pgsql`: `ENABLE ROW LEVEL SECURITY` untuk tabel di skema saat ini yang RLS-nya masih mati. `down()` kosong. |
 
-Kolom `users` pada migrasi itu: `id` integer, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `created_at`, `updated_at`.
+`database/seeders/DatabaseSeeder.php` idempoten: `firstOrCreate` menurut email. Akun yang sudah ada tidak diubah dan tidak digandakan. Model `User` memakai `HasFactory`. Kata sandi di seeder adalah string `password` (di-hash lewat cast model) dan hanya untuk lingkungan lokal:
 
-Setelah `vendor:publish --tag=sanctum-migrations`, `php artisan migrate` juga membuat `personal_access_tokens`.
-
-`database/seeders/DatabaseSeeder.php` ada. Method `run` memanggil `User::factory()->create()` dengan `name` `Test User` dan `email` `test@example.com`. `database/factories/UserFactory.php` mengisi kata sandi dengan string `password` yang di-hash, plus `email_verified_at` dan `remember_token`. Model `App\Models\User` tidak memakai trait `HasFactory`.
-
-Model berikut ada, dan tidak satu pun punya berkas migrasi di `database/migrations`. Nama tabel di bawah ini konvensi Eloquent, karena model tidak mengatur properti `$table`.
-
-| Model | Tabel konvensi | Atribut yang diisi kode |
-| --- | --- | --- |
-| `Service` | `services` | `name`, `description`, `price`, `duration_minutes`, `icon`, `badge`, `is_active` |
-| `TimeSlot` | `time_slots` | `slot_time`, `capacity`, `is_active` |
-| `Reservation` | `reservations` | `user_id`, `booking_code`, `customer_name`, `customer_phone`, `service_id`, `booking_date`, `booking_time`, `notes`, `payment_method`, `total_price`, `status`, `payment_status` |
-
-`User` memakai `HasUuids`, menyembunyikan `password`, meng-hash `password`, mematikan `UPDATED_AT`, serta membaca `phone` dan `role`. Kolom `phone` dan `role` tidak ada pada migrasi `users`, dan primary key migrasi itu integer, bukan UUID.
+| Email | Nama | Peran | Telepon |
+| --- | --- | --- | --- |
+| `test@example.com` | Test User | `customer` | `081234567890` |
+| `admin@barberpro.test` | Admin Bisma | `admin` | `081298765432` |
 
 ## Database Supabase (produksi)
 
-Produksi BarberPro memakai Postgres di Supabase. Basis data itu sudah berisi data nyata pada `users`, `services`, `time_slots`, `reservations`, `personal_access_tokens`, dan `password_reset_tokens`, dengan primary key UUID. Tabel `migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, dan `failed_jobs` belum ada di sana. `.env.example` memakai driver `database` untuk session, cache, dan antrean, jadi tabel itu perlu dibuat tanpa menghapus tabel yang sudah terisi.
+Produksi BarberPro memakai Postgres di Supabase dan sudah berisi data nyata. `php artisan migrate` melewati tabel yang sudah ada dan hanya membuat objek yang belum ada (`sessions`, `cache`, `jobs`, `migrations`, `migration_created_objects`, serta kolom atau index yang kurang). `.env.example` memakai driver `database` untuk session, cache, dan antrean.
 
-Jangan menaruh ref proyek, host, atau kata sandi sungguhan di repo. Salin string dari tombol Connect di dashboard. Host pooler tidak bisa ditebak dari nama region.
+Jangan menaruh ref proyek, host, atau kata sandi sungguhan di repo. Salin string dari tombol Connect di dashboard. Host pooler tidak bisa ditebak dari nama region. Contoh yang dikomentari ada di `.env.example`.
 
-Migrasi dari [PR #2](https://github.com/Drha2424/BarberPro/pull/2) mengaktifkan RLS pada tabel Laravel yang baru (`sessions`, `cache`, `jobs`, `migrations`, dan tabel sejenis) tanpa policy, sehingga tabel itu tidak terbuka lewat Supabase Data API. Jangan menonaktifkan RLS.
+Migrasi `2026_11_30_120100_enable_row_level_security.php` menyalakan RLS tanpa policy pada tabel di skema saat ini yang RLS-nya masih mati, termasuk tabel Laravel baru (`sessions`, `cache`, `jobs`, `migrations`, dan tabel sejenis). Tanpa policy, tabel itu tidak terbuka lewat Supabase Data API. Peran `postgres` yang dipakai Laravel melewati RLS selama tidak `FORCE`. Jangan menonaktifkan RLS. `down()` migrasi itu sengaja kosong.
 
 ### Jangan dijalankan pada Supabase
 
@@ -237,7 +246,7 @@ Migrasi dari [PR #2](https://github.com/Drha2424/BarberPro/pull/2) mengaktifkan 
 > - `php artisan db:wipe`
 > - `php artisan db:seed`, termasuk `php artisan migrate --seed` dan `php artisan migrate:fresh --seed`
 >
-> `migrate:rollback` dan `migrate:reset` menjalankan method `down()` migrasi yang tercatat. `down()` pada berkas `create_*` memanggil `dropIfExists`, jadi rollback menjatuhkan tabel produksi yang sudah ada sebelum Laravel punya riwayat migrasi. Seeder utuh menambah pengguna uji dan bisa bentrok dengan email yang sudah terdaftar.
+> `migrate:fresh`, `migrate:refresh`, dan `db:wipe` menghapus seluruh tabel, termasuk data yang sudah ada. `migrate:rollback` dan `migrate:reset` melepas objek yang tercatat di `migration_created_objects` (tabel, kolom, atau index yang migrasi itu sendiri buat, misalnya `sessions`, `cache`, `jobs`, atau `email_verified_at`). Seeder utuh menambah `test@example.com` dan `admin@barberpro.test` jika email itu belum ada. Email yang sudah ada tidak diubah, tetapi seeder tetap tidak dijalankan di Supabase.
 
 Perintah di atas hanya untuk database lokal/development.
 
@@ -247,7 +256,7 @@ Server aplikasi memakai session pooler, port `5432`. `php artisan migrate` dan `
 
 Ekstensi PHP yang diperlukan koneksi ini: `pdo_pgsql`.
 
-Di `config/database.php` pada cabang README ini, `sslmode` masih tertulis `'prefer'` dan tidak membaca env. [PR #2](https://github.com/Drha2424/BarberPro/pull/2) mengubah koneksi `pgsql` menjadi `env('DB_SSLMODE', 'require')`. Di produksi, tulis `DB_SSLMODE=require` secara eksplisit di `.env`. Jangan mengandalkan nilai bawaan config. Selama kode yang berjalan belum membaca kunci itu, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
+Koneksi `pgsql` di `config/database.php` membaca `env('DB_SSLMODE', 'require')`. Di produksi, tulis `DB_SSLMODE=require` secara eksplisit di `.env`. Jangan mengandalkan nilai bawaan config. Contoh URL di bawah juga memasang `sslmode=require`.
 
 Server aplikasi (session pooler):
 
@@ -302,9 +311,7 @@ pg_dump "postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.su
   -f barberpro-backup.dump
 ```
 
-Migrasi yang aman dan idempotent untuk Supabase menyusul di [PR #2](https://github.com/Drha2424/BarberPro/pull/2): melewati tabel yang sudah berisi data, primary key UUID, dan token Sanctum `uuidMorphs`. Jalankan `php artisan migrate` ke Supabase hanya setelah PR #2 di-merge. Jangan migrate ke Supabase dari berkas di cabang README ini: migrasi `users` masih integer, tanpa `phone` dan `role`, dan tag `sanctum-migrations` membuat `tokenable_id` integer. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis masih `Schema::create` tanpa `hasTable`. Pada skema produksi, `migrate` dengan berkas itu gagal karena tabel inti sudah ada dan tabel `migrations` belum ada. Kegagalan itu tidak menghapus baris, tetapi migrasi itu belum idempotent. Pastikan berkas yang di-merge melewati tabel yang sudah terisi sebelum perintah berikut dijalankan.
-
-Setelah cadangan, dengan `.env` pada koneksi langsung, dan hanya dari kode PR #2 yang sudah di-merge:
+Setelah cadangan, dengan `.env` pada koneksi langsung:
 
 ```bash
 php artisan migrate
@@ -354,12 +361,19 @@ php artisan test
 ./vendor/bin/phpunit
 ```
 
-`php artisan test` disediakan adapter Laravel dari `nunomaduro/collision` (dependensi dev). Dua tes yang ada:
+`php artisan test` disediakan adapter Laravel dari `nunomaduro/collision` (dependensi dev).
+
+`phpunit.xml` mengunci tes ke SQLite memori (`DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`), mengisi `APP_KEY` tes, dan men-set `DB_SSLMODE=prefer`. `CACHE_STORE` serta `SESSION_DRIVER` disetel `array`, `QUEUE_CONNECTION` disetel `sync`, dan `MAIL_MAILER` disetel `array`. `.env.testing` mengisi `APP_TIMEZONE=Asia/Makassar` dan `DB_SSLMODE=prefer`. Berkas itu tidak berisi URL Postgres.
+
+Tes yang ada:
 
 - `tests/Feature/ExampleTest.php` meminta `GET /` dan mengharapkan status `200`.
+- `tests/Feature/AdminDashboardTest.php` memakai `RefreshDatabase`: tamu `401`, non-admin `403`, dan admin menerima agregat serta daftar hari ini.
+- `tests/Feature/AdminReservationUpdateTest.php` memakai `RefreshDatabase`: konfirmasi bayar tidak menyelesaikan reservasi, selesai setelah `Paid` berhasil, dan selesai sebelum `Paid` atau kedua langkah sekaligus mengembalikan `422`.
+- `tests/Feature/ExistingDatabaseMigrateTest.php` memasang skema lama lalu menjalankan `migrate` dua kali. Rollback hanya melepas objek yang migrasi itu buat. Pemeriksaan bentuk kolom Postgres dan RLS tanpa policy berjalan hanya jika driver koneksi tes adalah `pgsql`.
 - `tests/Unit/ExampleTest.php` hanya memanggil `assertTrue(true)` dan mewarisi `PHPUnit\Framework\TestCase`, jadi tidak mem-boot aplikasi.
 
-Tidak ada tes untuk rute API. `RefreshDatabase` dikomentari. Di `phpunit.xml`, `DB_CONNECTION=sqlite` dan `DB_DATABASE=:memory:` juga dikomentari. `CACHE_STORE` dan `SESSION_DRIVER` pada lingkungan tes disetel `array`, `QUEUE_CONNECTION` disetel `sync`, dan `MAIL_MAILER` disetel `array`.
+Untuk Postgres lokal, ubah `DB_CONNECTION` (dan kunci `DB_*` yang menyertainya) di `phpunit.xml` ke basis data lokal itu. Perintah bawaan di atas tetap memakai SQLite dan tidak menyentuh Supabase.
 
 Pint terpasang (`laravel/pint` `v1.30.4`) dan dapat dijalankan dengan `./vendor/bin/pint`. Tidak ada skrip Composer untuk itu.
 
@@ -368,18 +382,20 @@ Pint terpasang (`laravel/pint` `v1.30.4`) dan dapat dijalankan dengan `./vendor/
 ```text
 .
 ├── app
+│   ├── Database                     # MigrationLedger, catatan migration_created_objects
 │   ├── Http
-│   │   ├── Controllers/Api          # controller JSON: auth, layanan, reservasi, reset kata sandi
+│   │   ├── Controllers/Api          # controller JSON: auth, layanan, reservasi, dashboard, reset kata sandi
 │   │   │   └── Admin                # controller layanan, slot, dan reservasi untuk admin
-│   │   └── Middleware               # EnsureAdmin, alias rute "admin"
+│   │   ├── Middleware               # EnsureAdmin, alias rute "admin"
+│   │   └── Requests/Admin           # UpdateReservationRequest, dua langkah status reservasi
 │   ├── Models                       # User, Service, TimeSlot, Reservation
 │   └── Providers                    # URL reset kata sandi di AppServiceProvider
 ├── bootstrap                        # bootstrap aplikasi; alias middleware didaftarkan di app.php
 ├── config                           # konfigurasi framework, termasuk database, auth, cors, dan mail
 ├── database
-│   ├── factories                    # UserFactory
-│   ├── migrations                   # tiga migrasi bawaan Laravel (users, cache, jobs)
-│   └── seeders                      # DatabaseSeeder
+│   ├── factories                    # UserFactory, termasuk state admin()
+│   ├── migrations                   # skema UUID berpenjaga, penyesuaian kolom, dan RLS Postgres
+│   └── seeders                      # DatabaseSeeder idempoten
 ├── public                           # front controller index.php
 ├── resources
 │   ├── css                          # app.css, Tailwind v4
@@ -391,7 +407,8 @@ Pint terpasang (`laravel/pint` `v1.30.4`) dan dapat dijalankan dengan `./vendor/
 │   └── console.php                  # perintah Artisan "inspire"
 ├── storage                          # log, cache, sesi, dan view terkompilasi
 └── tests
-    ├── Feature                      # contoh tes HTTP ke /
+    ├── Feature                      # dashboard, pembaruan reservasi, migrasi pada skema yang sudah ada
+    ├── Fixtures                     # legacy_public_schema.sql untuk tes Postgres
     └── Unit                         # contoh tes assertTrue
 ```
 
