@@ -245,7 +245,7 @@ Server aplikasi memakai session pooler, port `5432`. `php artisan migrate` dan `
 
 Ekstensi PHP yang diperlukan koneksi ini: `pdo_pgsql`.
 
-Di `config/database.php` pada cabang ini, `sslmode` tertulis `'prefer'` (bawaan Laravel) dan tidak membaca env. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis (`5739e63`) juga masih mengunci `sslmode` ke `'prefer'`. Set `DB_SSLMODE=require` di `.env`. Kunci itu baru dipakai setelah config membaca `env('DB_SSLMODE', 'require')`. Selama baris itu belum ada, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
+Di `config/database.php` pada cabang ini, `sslmode` tertulis `'prefer'` (bawaan Laravel) dan tidak membaca env. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis juga masih mengunci `sslmode` ke `'prefer'`. Set `DB_SSLMODE=require` di `.env`. Kunci itu baru dipakai setelah config membaca `env('DB_SSLMODE', 'require')`. Selama baris itu belum ada, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
 
 Server aplikasi (session pooler):
 
@@ -280,7 +280,11 @@ DB_URL=pgsql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres?ss
 Lakukan cadangan sebelum `migrate` apa pun. Simpan berkas cadangan di luar Supabase dan di luar repo.
 
 1. Di dashboard Supabase, buka Database lalu Backups. Paket gratis tidak menjamin cadangan harian; jika cadangan otomatis tidak ada, ekspor manual di bawah wajib. Dokumentasi: [Database Backups](https://supabase.com/docs/guides/platform/backups).
-2. Dump lewat koneksi langsung (port `5432`), bukan pooler:
+2. Dump dengan `pg_dump` lokal versi 17 atau lebih baru. Supabase menjalankan Postgres 17. Versi `pg_dump` yang lebih lama berhenti dengan ketidakcocokan versi server dan tidak menghasilkan berkas cadangan.
+
+Host langsung `db.<project-ref>.supabase.co` hanya IPv6 secara bawaan. Jika jaringan tidak punya IPv6, jalankan dump lewat session pooler pada port `5432` (bukan pooler transaksi port `6543`).
+
+Koneksi langsung:
 
 ```bash
 pg_dump "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres?sslmode=require" \
@@ -288,7 +292,15 @@ pg_dump "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/post
   -f barberpro-backup.dump
 ```
 
-Migrasi yang aman dan idempotent untuk Supabase menyusul di [PR #2](https://github.com/Drha2424/BarberPro/pull/2): melewati tabel yang sudah berisi data, primary key UUID, dan token Sanctum `uuidMorphs`. Jalankan `php artisan migrate` ke Supabase hanya setelah PR #2 di-merge. Jangan migrate ke Supabase dari berkas di cabang README ini: migrasi `users` masih integer, tanpa `phone` dan `role`, dan tag `sanctum-migrations` membuat `tokenable_id` integer. Head PR #2 yang terbuka saat bagian ini ditulis (`5739e63`) masih `Schema::create` tanpa `hasTable`. Pada skema produksi, `migrate` dengan berkas itu gagal karena tabel inti sudah ada dan tabel `migrations` belum ada. Kegagalan itu tidak menghapus baris, tetapi migrasi itu belum idempotent. Pastikan berkas yang di-merge melewati tabel yang sudah terisi sebelum perintah berikut dijalankan.
+Session pooler, jika tidak ada IPv6:
+
+```bash
+pg_dump "postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require" \
+  --format=custom --no-owner --no-acl \
+  -f barberpro-backup.dump
+```
+
+Migrasi yang aman dan idempotent untuk Supabase menyusul di [PR #2](https://github.com/Drha2424/BarberPro/pull/2): melewati tabel yang sudah berisi data, primary key UUID, dan token Sanctum `uuidMorphs`. Jalankan `php artisan migrate` ke Supabase hanya setelah PR #2 di-merge. Jangan migrate ke Supabase dari berkas di cabang README ini: migrasi `users` masih integer, tanpa `phone` dan `role`, dan tag `sanctum-migrations` membuat `tokenable_id` integer. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis masih `Schema::create` tanpa `hasTable`. Pada skema produksi, `migrate` dengan berkas itu gagal karena tabel inti sudah ada dan tabel `migrations` belum ada. Kegagalan itu tidak menghapus baris, tetapi migrasi itu belum idempotent. Pastikan berkas yang di-merge melewati tabel yang sudah terisi sebelum perintah berikut dijalankan.
 
 Setelah cadangan, dengan `.env` pada koneksi langsung, dan hanya dari kode PR #2 yang sudah di-merge:
 
