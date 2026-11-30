@@ -172,7 +172,7 @@ MAIL_FROM_NAME="${APP_NAME}"
 
 ## Migrasi basis data
 
-Perintah berikut adalah perintah Artisan dari `laravel/framework`. `composer.json` tidak mendefinisikan skrip migrasi sendiri.
+Perintah berikut adalah perintah Artisan dari `laravel/framework` untuk database lokal/development (SQLite bawaan di atas). `composer.json` tidak mendefinisikan skrip migrasi sendiri. Perintah yang menghapus tabel atau menjalankan seeder hanya untuk lingkungan itu. Untuk Supabase, lihat [Database Supabase (produksi)](#database-supabase-produksi).
 
 ```bash
 php artisan migrate
@@ -185,12 +185,14 @@ php artisan migrate:fresh --seed
 
 | Perintah | Perilaku |
 | --- | --- |
-| `php artisan migrate` | Menjalankan migrasi yang belum tercatat. |
-| `php artisan db:seed` | Menjalankan `Database\Seeders\DatabaseSeeder`. |
-| `php artisan migrate --seed` | Migrasi, lalu seeder yang sama. |
-| `php artisan migrate:rollback` | Mengembalikan batch migrasi terakhir. |
-| `php artisan migrate:fresh` | Menghapus semua tabel lalu menjalankan seluruh migrasi dari awal. |
-| `php artisan migrate:fresh --seed` | Sama seperti `migrate:fresh`, lalu menjalankan seeder. |
+| `php artisan migrate` | Menjalankan migrasi yang belum tercatat. Pada Supabase, hanya setelah [PR #2](https://github.com/Drha2424/BarberPro/pull/2) di-merge dan cadangan selesai. |
+| `php artisan db:seed` | Menjalankan `Database\Seeders\DatabaseSeeder`. Hanya untuk database lokal/development. |
+| `php artisan migrate --seed` | Migrasi, lalu seeder yang sama. Hanya untuk database lokal/development. |
+| `php artisan migrate:rollback` | Mengembalikan batch migrasi terakhir. Hanya untuk database lokal/development. |
+| `php artisan migrate:fresh` | Menghapus semua tabel lalu menjalankan seluruh migrasi dari awal. Hanya untuk database lokal/development. |
+| `php artisan migrate:fresh --seed` | Sama seperti `migrate:fresh`, lalu menjalankan seeder. Hanya untuk database lokal/development. |
+
+`php artisan migrate:rollback`, `migrate:reset`, `migrate:refresh`, `migrate:fresh`, dan `db:wipe` hanya untuk database lokal/development. Pada Supabase, `down()` berkas migrasi menjatuhkan tabel yang sudah berisi data.
 
 Berkas di `database/migrations`:
 
@@ -215,6 +217,86 @@ Model berikut ada, dan tidak satu pun punya berkas migrasi di `database/migratio
 | `Reservation` | `reservations` | `user_id`, `booking_code`, `customer_name`, `customer_phone`, `service_id`, `booking_date`, `booking_time`, `notes`, `payment_method`, `total_price`, `status`, `payment_status` |
 
 `User` memakai `HasUuids`, menyembunyikan `password`, meng-hash `password`, mematikan `UPDATED_AT`, serta membaca `phone` dan `role`. Kolom `phone` dan `role` tidak ada pada migrasi `users`, dan primary key migrasi itu integer, bukan UUID.
+
+## Database Supabase (produksi)
+
+Produksi BarberPro memakai Postgres di Supabase. Basis data itu sudah berisi data nyata pada `users`, `services`, `time_slots`, `reservations`, `personal_access_tokens`, dan `password_reset_tokens`, dengan primary key UUID. Tabel `migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, dan `failed_jobs` belum ada di sana. `.env.example` memakai driver `database` untuk session, cache, dan antrean, jadi tabel itu perlu dibuat tanpa menghapus tabel yang sudah terisi.
+
+Jangan menaruh ref proyek, host, atau kata sandi sungguhan di repo. Salin string dari tombol Connect di dashboard. Host pooler tidak bisa ditebak dari nama region.
+
+### Jangan dijalankan pada Supabase
+
+> **JANGAN jalankan perintah ini pada database Supabase.** Perintah itu menghapus tabel yang sudah ada, atau menambah pengguna uji di atas data nyata:
+>
+> - `php artisan migrate:fresh`
+> - `php artisan migrate:refresh`
+> - `php artisan migrate:reset`
+> - `php artisan migrate:rollback`
+> - `php artisan db:wipe`
+> - `php artisan db:seed`, termasuk `php artisan migrate --seed` dan `php artisan migrate:fresh --seed`
+>
+> `migrate:rollback` dan `migrate:reset` menjalankan method `down()` migrasi yang tercatat. `down()` pada berkas `create_*` memanggil `dropIfExists`, jadi rollback menjatuhkan tabel produksi yang sudah ada sebelum Laravel punya riwayat migrasi. Seeder utuh menambah pengguna uji dan bisa bentrok dengan email yang sudah terdaftar.
+
+Perintah di atas hanya untuk database lokal/development.
+
+### Koneksi
+
+Server aplikasi memakai session pooler, port `5432`. `php artisan migrate` dan `pg_dump` memakai koneksi langsung, port `5432`. Jangan memakai pooler transaksi (port `6543`) untuk migrate atau dump.
+
+Ekstensi PHP yang diperlukan koneksi ini: `pdo_pgsql`.
+
+Di `config/database.php` pada cabang ini, `sslmode` tertulis `'prefer'` (bawaan Laravel) dan tidak membaca env. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis (`5739e63`) juga masih mengunci `sslmode` ke `'prefer'`. Set `DB_SSLMODE=require` di `.env`. Kunci itu baru dipakai setelah config membaca `env('DB_SSLMODE', 'require')`. Selama baris itu belum ada, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
+
+Server aplikasi (session pooler):
+
+```env
+DB_CONNECTION=pgsql
+DB_HOST=aws-0-<region>.pooler.supabase.com
+DB_PORT=5432
+DB_DATABASE=postgres
+DB_USERNAME=postgres.<project-ref>
+DB_PASSWORD=<password>
+DB_SSLMODE=require
+DB_URL=pgsql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+```
+
+Migrate dan `pg_dump` (koneksi langsung). Ganti `.env` ke nilai ini hanya selama cadangan dan migrate, lalu kembalikan server aplikasi ke session pooler:
+
+```env
+DB_CONNECTION=pgsql
+DB_HOST=db.<project-ref>.supabase.co
+DB_PORT=5432
+DB_DATABASE=postgres
+DB_USERNAME=postgres
+DB_PASSWORD=<password>
+DB_SSLMODE=require
+DB_URL=pgsql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres?sslmode=require
+```
+
+`<project-ref>`, `<region>`, dan `<password>` placeholder. Jangan menyalin contoh ini ke git.
+
+### Cadangan, lalu migrate
+
+Lakukan cadangan sebelum `migrate` apa pun. Simpan berkas cadangan di luar Supabase dan di luar repo.
+
+1. Di dashboard Supabase, buka Database lalu Backups. Paket gratis tidak menjamin cadangan harian; jika cadangan otomatis tidak ada, ekspor manual di bawah wajib. Dokumentasi: [Database Backups](https://supabase.com/docs/guides/platform/backups).
+2. Dump lewat koneksi langsung (port `5432`), bukan pooler:
+
+```bash
+pg_dump "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres?sslmode=require" \
+  --format=custom --no-owner --no-acl \
+  -f barberpro-backup.dump
+```
+
+Migrasi yang aman dan idempotent untuk Supabase menyusul di [PR #2](https://github.com/Drha2424/BarberPro/pull/2): melewati tabel yang sudah berisi data, primary key UUID, dan token Sanctum `uuidMorphs`. Jalankan `php artisan migrate` ke Supabase hanya setelah PR #2 di-merge. Jangan migrate ke Supabase dari berkas di cabang README ini: migrasi `users` masih integer, tanpa `phone` dan `role`, dan tag `sanctum-migrations` membuat `tokenable_id` integer. Head PR #2 yang terbuka saat bagian ini ditulis (`5739e63`) masih `Schema::create` tanpa `hasTable`. Pada skema produksi, `migrate` dengan berkas itu gagal karena tabel inti sudah ada dan tabel `migrations` belum ada. Kegagalan itu tidak menghapus baris, tetapi migrasi itu belum idempotent. Pastikan berkas yang di-merge melewati tabel yang sudah terisi sebelum perintah berikut dijalankan.
+
+Setelah cadangan, dengan `.env` pada koneksi langsung, dan hanya dari kode PR #2 yang sudah di-merge:
+
+```bash
+php artisan migrate
+```
+
+Jangan menambahkan `--seed`. Setelah migrate selesai, arahkan kembali proses aplikasi ke session pooler (port `5432`).
 
 ## Menjalankan aplikasi
 
