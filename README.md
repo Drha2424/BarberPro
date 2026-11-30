@@ -224,6 +224,8 @@ Produksi BarberPro memakai Postgres di Supabase. Basis data itu sudah berisi dat
 
 Jangan menaruh ref proyek, host, atau kata sandi sungguhan di repo. Salin string dari tombol Connect di dashboard. Host pooler tidak bisa ditebak dari nama region.
 
+Migrasi dari [PR #2](https://github.com/Drha2424/BarberPro/pull/2) mengaktifkan RLS pada tabel Laravel yang baru (`sessions`, `cache`, `jobs`, `migrations`, dan tabel sejenis) tanpa policy, sehingga tabel itu tidak terbuka lewat Supabase Data API. Jangan menonaktifkan RLS.
+
 ### Jangan dijalankan pada Supabase
 
 > **JANGAN jalankan perintah ini pada database Supabase.** Perintah itu menghapus tabel yang sudah ada, atau menambah pengguna uji di atas data nyata:
@@ -245,7 +247,7 @@ Server aplikasi memakai session pooler, port `5432`. `php artisan migrate` dan `
 
 Ekstensi PHP yang diperlukan koneksi ini: `pdo_pgsql`.
 
-Di `config/database.php` pada cabang ini, `sslmode` tertulis `'prefer'` (bawaan Laravel) dan tidak membaca env. Head [PR #2](https://github.com/Drha2424/BarberPro/pull/2) yang terbuka saat bagian ini ditulis juga masih mengunci `sslmode` ke `'prefer'`. Set `DB_SSLMODE=require` di `.env`. Kunci itu baru dipakai setelah config membaca `env('DB_SSLMODE', 'require')`. Selama baris itu belum ada, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
+Di `config/database.php` pada cabang README ini, `sslmode` masih tertulis `'prefer'` dan tidak membaca env. [PR #2](https://github.com/Drha2424/BarberPro/pull/2) mengubah koneksi `pgsql` menjadi `env('DB_SSLMODE', 'require')`. Di produksi, tulis `DB_SSLMODE=require` secara eksplisit di `.env`. Jangan mengandalkan nilai bawaan config. Selama kode yang berjalan belum membaca kunci itu, wajibkan SSL pada `DB_URL` dengan `?sslmode=require`.
 
 Server aplikasi (session pooler):
 
