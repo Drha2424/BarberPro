@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateReservationRequest;
 use App\Models\Reservation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -10,15 +11,12 @@ use Illuminate\Validation\Rule;
 
 class AdminReservationController extends Controller
 {
-    private const STATUSES = ['Pending', 'Confirmed', 'Cancelled', 'Completed'];
-    private const PAYMENT_STATUSES = ['Pending', 'Paid', 'Refunded'];
-
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
             'date' => ['sometimes', 'date_format:Y-m-d'],
-            'status' => ['sometimes', Rule::in(self::STATUSES)],
-            'payment_status' => ['sometimes', Rule::in(self::PAYMENT_STATUSES)],
+            'status' => ['sometimes', Rule::in(Reservation::STATUSES)],
+            'payment_status' => ['sometimes', Rule::in(Reservation::PAYMENT_STATUSES)],
         ]);
 
         $query = Reservation::with('service')
@@ -45,26 +43,34 @@ class AdminReservationController extends Controller
     {
         $reservation = Reservation::with('service')->find($id);
 
-        if (!$reservation) {
+        if (! $reservation) {
             return response()->json(['success' => false, 'message' => 'Reservasi tidak ditemukan.'], 404);
         }
 
         return response()->json(['success' => true, 'data' => $reservation]);
     }
 
-    // Admin hanya boleh mengubah status, bukan data pelanggan atau harga
-    public function update(Request $request, string $id): JsonResponse
+    // Admin hanya boleh mengubah status dan pembayaran, bukan data pelanggan atau harga.
+    // Konfirmasi bayar dan selesai adalah dua langkah: {payment_status: Paid}, lalu {status: Completed}.
+    public function update(UpdateReservationRequest $request, string $id): JsonResponse
     {
         $reservation = Reservation::find($id);
 
-        if (!$reservation) {
+        if (! $reservation) {
             return response()->json(['success' => false, 'message' => 'Reservasi tidak ditemukan.'], 404);
         }
 
-        $data = $request->validate([
-            'status' => ['sometimes', Rule::in(self::STATUSES)],
-            'payment_status' => ['sometimes', Rule::in(self::PAYMENT_STATUSES)],
-        ]);
+        $data = $request->validated();
+
+        // Enum Confirmed sudah ada. Payload konfirmasi tidak mengirim status,
+        // jadi reservasi Pending naik ke Confirmed dan tidak langsung Completed.
+        if (
+            ($data['payment_status'] ?? null) === 'Paid'
+            && ! array_key_exists('status', $data)
+            && $reservation->status === 'Pending'
+        ) {
+            $data['status'] = 'Confirmed';
+        }
 
         $reservation->update($data);
 

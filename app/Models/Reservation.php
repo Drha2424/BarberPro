@@ -11,6 +11,10 @@ class Reservation extends Model
 {
     use HasFactory, HasUuids;
 
+    public const STATUSES = ['Pending', 'Confirmed', 'Cancelled', 'Completed'];
+
+    public const PAYMENT_STATUSES = ['Pending', 'Paid', 'Refunded'];
+
     const UPDATED_AT = null;
 
     protected $fillable = [
