@@ -1,66 +1,302 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# BarberPro
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+API reservasi layanan. Pelanggan dapat melihat layanan aktif, mengecek sisa kapasitas slot pada satu tanggal, mendaftar, masuk, membuat reservasi, dan mengatur ulang kata sandi. Admin dapat mengelola layanan, slot waktu, serta status reservasi dan status pembayaran.
 
-## About Laravel
+Nama `BarberPro` ada di `package-lock.json`. `composer.json` masih memakai nama paket `laravel/laravel`. Antarmuka pemesanan tidak ada di repositori ini: halaman web hanya view selamat datang bawaan Laravel, dan aset JavaScript hanya memasang Axios.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Fitur
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Rute API didaftarkan di `routes/api.php`. `bootstrap/app.php` memuat berkas itu lewat `withRouting` tanpa mengubah `apiPrefix`, jadi prefiksnya `api`. Rute yang memakai `{id}` dibatasi `whereUuid`.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Publik
 
-## Learning Laravel
+| Metode | Path | Perilaku |
+| --- | --- | --- |
+| `GET` | `/api/services` | Daftar layanan dengan `is_active = true`, diurutkan menurut nama. |
+| `GET` | `/api/services/{id}` | Detail satu layanan aktif. Jawaban `404` jika tidak ada. |
+| `GET` | `/api/slots` | Sisa kapasitas slot aktif untuk query `date` (`Y-m-d`, hari ini atau sesudahnya). |
+| `POST` | `/api/register` | Daftar pelanggan. Peran disetel `customer` di server. Batas 5 permintaan per menit. |
+| `POST` | `/api/login` | Login. Mengembalikan token Sanctum. Batas 5 permintaan per menit. |
+| `POST` | `/api/forgot-password` | Meminta tautan reset. Jawaban selalu sama. Batas 5 permintaan per menit. |
+| `POST` | `/api/reset-password` | Mengganti kata sandi dengan token, lalu menghapus token akses pengguna. Batas 5 permintaan per menit. |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+Registrasi meminta `name`, `email`, `phone` (8–15 digit, awalan `+` opsional), dan `password` (minimal 8 karakter). Reservasi baru memakai metode pembayaran `CASH` atau `QRIS`, harga dari baris layanan, status `Pending`, dan status pembayaran `Pending`. Kode booking berbentuk `BP-` diikuti 6 karakter acak.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+### Setelah login
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Grup ini memakai middleware `auth:sanctum`. Kirim token dari login atau registrasi sebagai header `Authorization: Bearer {token}`.
 
-## Laravel Sponsors
+| Metode | Path | Perilaku |
+| --- | --- | --- |
+| `GET` | `/api/me` | Profil pengguna yang sedang login (`id`, `name`, `email`, `role`). |
+| `POST` | `/api/logout` | Menghapus token akses yang sedang dipakai. |
+| `POST` | `/api/reservations` | Membuat reservasi pada slot aktif yang masih memiliki kapasitas. Batas 10 permintaan per menit. |
+| `GET` | `/api/my-reservations` | Daftar reservasi milik pengguna, 20 baris per halaman. |
+| `GET` | `/api/my-reservations/{id}` | Detail satu reservasi milik pengguna. Milik orang lain dijawab `404`. |
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+### Admin
 
-### Premium Partners
+Grup `/api/admin` memakai `auth:sanctum` dan alias middleware `admin` (`App\Http\Middleware\EnsureAdmin`). Alias itu mengizinkan pengguna yang `role`-nya persis `admin`. Repositori ini tidak memiliki endpoint atau seeder yang mengisi `role` tersebut.
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+| Metode | Path | Perilaku |
+| --- | --- | --- |
+| `GET` | `/api/admin/services` | Semua layanan, termasuk yang nonaktif. |
+| `POST` | `/api/admin/services` | Membuat layanan. |
+| `PUT` | `/api/admin/services/{id}` | Memperbarui layanan. |
+| `DELETE` | `/api/admin/services/{id}` | Menghapus layanan yang belum punya reservasi. Jika sudah punya, jawaban `409`. |
+| `GET` | `/api/admin/slots` | Semua slot, diurutkan menurut jam. |
+| `POST` | `/api/admin/slots` | Membuat slot (`slot_time` `H:i`, `capacity` 0–50). |
+| `PUT` | `/api/admin/slots/{id}` | Mengubah kapasitas atau `is_active`. |
+| `DELETE` | `/api/admin/slots/{id}` | Menghapus slot. |
+| `GET` | `/api/admin/reservations` | Daftar reservasi, 20 baris per halaman. Filter opsional: `date`, `status`, `payment_status`. |
+| `GET` | `/api/admin/reservations/{id}` | Detail satu reservasi. |
+| `PUT` | `/api/admin/reservations/{id}` | Mengubah `status` dan/atau `payment_status` saja. |
 
-## Contributing
+Nilai `status` reservasi: `Pending`, `Confirmed`, `Cancelled`, `Completed`. Nilai `payment_status`: `Pending`, `Paid`, `Refunded`.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### Web
 
-## Code of Conduct
+| Metode | Path | Perilaku |
+| --- | --- | --- |
+| `GET` | `/` | View Blade `welcome` (halaman selamat datang bawaan Laravel). |
+| `GET` | `/up` | Endpoint kesehatan yang didaftarkan di `bootstrap/app.php`. |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Paket Sanctum juga mendaftarkan `GET /sanctum/csrf-cookie` dari service provider-nya. Controller di `app/` menerbitkan token lewat `createToken`, dan `config/sanctum.php` tidak dipublikasikan di repositori.
 
-## Security Vulnerabilities
+`App\Http\Controllers\Api\DashboardController` ada, isinya kosong, dan tidak terdaftar di rute mana pun.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Tech stack
 
-## License
+Versi constraint diambil dari `composer.json` dan `package.json`. Versi terkunci diambil dari `composer.lock` dan `package-lock.json`.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Komponen | Constraint | Versi terkunci |
+| --- | --- | --- |
+| PHP | `^8.2` | — |
+| Laravel (`laravel/framework`) | `^12.0` | `v12.69.2` |
+| Laravel Sanctum | `^4.3` | `v4.3.3` |
+| Laravel Tinker | `^2.10.1` | `v2.11.1` |
+| Eloquent dan migrasi Artisan | bagian dari `laravel/framework` | sama dengan framework |
+| PHPUnit | `^11.5.3` | `11.5.56` |
+| Laravel Pint | `^1.13` | `v1.30.4` |
+| Laravel Pail | `^1.2.2` | `v1.2.7` |
+| Laravel Sail | `^1.41` | `v1.68.0` |
+| Collision | `^8.6` | `v8.9.5` |
+| Faker | `^1.23` | `v1.24.1` |
+| Mockery | `^1.6` | `1.6.15` |
+| Vite | `^6.0.11` | `6.4.4` |
+| `laravel-vite-plugin` | `^1.2.0` | `1.3.0` |
+| Tailwind CSS | `^4.0.0` | `4.3.3` |
+| `@tailwindcss/vite` | `^4.0.0` | `4.3.3` |
+| Axios | `^1.7.4` | `1.20.0` |
+| concurrently | `^9.0.1` | `9.2.4` |
+
+ORM yang dipakai model adalah Eloquent. Migrasi dijalankan dengan Artisan. Koneksi bawaan di `.env.example` dan `config/database.php` adalah SQLite. Koneksi `mysql`, `mariadb`, `pgsql`, dan `sqlsrv` juga didefinisikan di `config/database.php`.
+
+`laravel/sail` terpasang sebagai dependensi dev. Berkas `docker-compose.yml` tidak ada, jadi Sail belum dikonfigurasi di repositori ini.
+
+## Prasyarat
+
+- PHP `^8.2`.
+- Composer 2.2 atau lebih baru. `laravel/framework` di `composer.lock` mensyaratkan `composer-runtime-api: ^2.2`.
+- Ekstensi PHP yang disyaratkan framework di `composer.lock`: `ctype`, `filter`, `hash`, `mbstring`, `openssl`, `session`, `tokenizer`. Sanctum mensyaratkan `json`. Koneksi SQLite bawaan membutuhkan `pdo_sqlite`.
+- Node.js yang diterima Vite 6.4.4, menurut kolom `engines` di `package-lock.json`: `^18.0.0 || ^20.0.0 || >=22.0.0`, plus npm. `package.json` sendiri tidak mengisi `engines`.
+- Untuk konfigurasi bawaan, server basis data terpisah tidak diperlukan. Berkas SQLite dibuat secara lokal. Server MySQL, MariaDB, PostgreSQL, atau SQL Server hanya diperlukan jika `DB_CONNECTION` diganti ke koneksi yang sesuai.
+
+## Setup lokal
+
+```bash
+git clone https://github.com/Drha2424/BarberPro.git
+cd BarberPro
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan vendor:publish --tag=sanctum-migrations
+php artisan migrate
+npm install
+```
+
+`composer install` pada clone tidak menyalin `.env` dan tidak membuat kunci aplikasi. Hook `post-root-package-install` serta `post-create-project-cmd` di `composer.json` hanya berjalan pada `composer create-project`. Hook itu, bila terpicu, menyalin `.env.example`, menjalankan `php artisan key:generate`, membuat `database/database.sqlite` jika belum ada, lalu `php artisan migrate --graceful`.
+
+`database/.gitignore` mengabaikan `*.sqlite*`, jadi berkas basis data tidak ikut ter-commit. `touch` di atas mengisi path bawaan SQLite (`database/database.sqlite`) karena `DB_DATABASE` di `.env.example` dikomentari.
+
+Tag `sanctum-migrations` berasal dari `Laravel\Sanctum\SanctumServiceProvider` pada Sanctum `v4.3.3`. Migrasi `personal_access_tokens` tidak ada di `database/migrations`. Di Laravel `v12.69.2`, `publishesMigrations` hanya mendaftarkan berkas untuk dipublikasikan; `php artisan migrate` tidak memuat migrasi itu dari `vendor` sampai tag tersebut dijalankan.
+
+### Contoh kunci `.env`
+
+Nilai di bawah ini placeholder, disalin dari `.env.example`. Jangan menaruh rahasia sungguhan di berkas contoh.
+
+```env
+APP_NAME=Laravel
+APP_ENV=local
+APP_KEY=
+APP_DEBUG=true
+APP_URL=http://localhost
+
+DB_CONNECTION=sqlite
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_DATABASE=laravel
+# DB_USERNAME=root
+# DB_PASSWORD=
+
+SESSION_DRIVER=database
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+
+MAIL_MAILER=log
+MAIL_SCHEME=null
+MAIL_HOST=127.0.0.1
+MAIL_PORT=2525
+MAIL_USERNAME=null
+MAIL_PASSWORD=null
+MAIL_FROM_ADDRESS="hello@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+`SESSION_DRIVER`, `QUEUE_CONNECTION`, dan `CACHE_STORE` memakai `database`, jadi migrasi `sessions`, `cache`, dan `jobs` perlu sudah jalan sebelum fitur itu dipakai.
+
+`MAIL_MAILER=log` menulis email reset kata sandi ke log (`storage/logs`), bukan ke SMTP. `App\Providers\AppServiceProvider` menyusun URL reset dari `config('app.frontend_url')`:
+
+```text
+{FRONTEND_URL}/reset-password?token={token}&email={email}
+```
+
+`config/app.php` membaca `env('FRONTEND_URL', 'http://localhost:5173')`. Kunci `FRONTEND_URL` tidak ada di `.env.example`. Jika tidak diisi, nilainya `http://localhost:5173`.
+
+`config/cors.php` mengizinkan origin `http://localhost:5173` dan `http://127.0.0.1:5173` sebagai nilai tetap, serta path `api/*` dan `sanctum/csrf-cookie`. `supports_credentials` bernilai `false`.
+
+`.env.example` juga memuat kunci Redis, Memcached, dan AWS. Dengan nilai bawaan saat ini (`CACHE_STORE=database`, `QUEUE_CONNECTION=database`, `FILESYSTEM_DISK=local`, `BROADCAST_CONNECTION=log`), kode aplikasi tidak memakai server itu.
+
+## Migrasi basis data
+
+Perintah berikut adalah perintah Artisan dari `laravel/framework`. `composer.json` tidak mendefinisikan skrip migrasi sendiri.
+
+```bash
+php artisan migrate
+php artisan db:seed
+php artisan migrate --seed
+php artisan migrate:rollback
+php artisan migrate:fresh
+php artisan migrate:fresh --seed
+```
+
+| Perintah | Perilaku |
+| --- | --- |
+| `php artisan migrate` | Menjalankan migrasi yang belum tercatat. |
+| `php artisan db:seed` | Menjalankan `Database\Seeders\DatabaseSeeder`. |
+| `php artisan migrate --seed` | Migrasi, lalu seeder yang sama. |
+| `php artisan migrate:rollback` | Mengembalikan batch migrasi terakhir. |
+| `php artisan migrate:fresh` | Menghapus semua tabel lalu menjalankan seluruh migrasi dari awal. |
+| `php artisan migrate:fresh --seed` | Sama seperti `migrate:fresh`, lalu menjalankan seeder. |
+
+Berkas di `database/migrations`:
+
+| Berkas | Tabel yang dibuat |
+| --- | --- |
+| `0001_01_01_000000_create_users_table.php` | `users`, `password_reset_tokens`, `sessions` |
+| `0001_01_01_000001_create_cache_table.php` | `cache`, `cache_locks` |
+| `0001_01_01_000002_create_jobs_table.php` | `jobs`, `job_batches`, `failed_jobs` |
+
+Kolom `users` pada migrasi itu: `id` integer, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `created_at`, `updated_at`.
+
+Setelah `vendor:publish --tag=sanctum-migrations`, `php artisan migrate` juga membuat `personal_access_tokens`.
+
+`database/seeders/DatabaseSeeder.php` ada. Method `run` memanggil `User::factory()->create()` dengan `name` `Test User` dan `email` `test@example.com`. `database/factories/UserFactory.php` mengisi kata sandi dengan string `password` yang di-hash, plus `email_verified_at` dan `remember_token`. Model `App\Models\User` tidak memakai trait `HasFactory`.
+
+Model berikut ada, dan tidak satu pun punya berkas migrasi di `database/migrations`. Nama tabel di bawah ini konvensi Eloquent, karena model tidak mengatur properti `$table`.
+
+| Model | Tabel konvensi | Atribut yang diisi kode |
+| --- | --- | --- |
+| `Service` | `services` | `name`, `description`, `price`, `duration_minutes`, `icon`, `badge`, `is_active` |
+| `TimeSlot` | `time_slots` | `slot_time`, `capacity`, `is_active` |
+| `Reservation` | `reservations` | `user_id`, `booking_code`, `customer_name`, `customer_phone`, `service_id`, `booking_date`, `booking_time`, `notes`, `payment_method`, `total_price`, `status`, `payment_status` |
+
+`User` memakai `HasUuids`, menyembunyikan `password`, meng-hash `password`, mematikan `UPDATED_AT`, serta membaca `phone` dan `role`. Kolom `phone` dan `role` tidak ada pada migrasi `users`, dan primary key migrasi itu integer, bukan UUID.
+
+## Menjalankan aplikasi
+
+Skrip yang benar-benar didefinisikan:
+
+| Sumber | Skrip | Perintah yang dijalankan |
+| --- | --- | --- |
+| `composer.json` | `composer dev` | `php artisan serve`, `php artisan queue:listen --tries=1`, `php artisan pail --timeout=0`, dan `npm run dev` lewat `npx concurrently` |
+| `package.json` | `npm run dev` | `vite` |
+| `package.json` | `npm run build` | `vite build` |
+
+Jalankan seluruh proses pengembangan (perlu dependensi Composer, termasuk dev, dan `npm install`):
+
+```bash
+composer dev
+```
+
+Server HTTP saja:
+
+```bash
+php artisan serve
+```
+
+Aset frontend terpisah, dari `vite.config.js` (masukan `resources/css/app.css` dan `resources/js/app.js`):
+
+```bash
+npm run dev
+npm run build
+```
+
+`resources/views/welcome.blade.php` memuat Vite hanya jika `public/build/manifest.json` atau `public/hot` ada. Jika keduanya tidak ada, view itu memakai blok CSS yang sudah tertulis di berkasnya. `public/build` diabaikan `.gitignore`.
+
+Direktori `app/` tidak berisi kelas job. `composer dev` tetap menjalankan `queue:listen` karena `QUEUE_CONNECTION=database`.
+
+### Tes
+
+`composer.json` tidak memiliki skrip `test`. Yang ada adalah PHPUnit `11.5.56` dan `phpunit.xml`.
+
+```bash
+php artisan test
+./vendor/bin/phpunit
+```
+
+`php artisan test` disediakan adapter Laravel dari `nunomaduro/collision` (dependensi dev). Dua tes yang ada:
+
+- `tests/Feature/ExampleTest.php` meminta `GET /` dan mengharapkan status `200`.
+- `tests/Unit/ExampleTest.php` hanya memanggil `assertTrue(true)` dan mewarisi `PHPUnit\Framework\TestCase`, jadi tidak mem-boot aplikasi.
+
+Tidak ada tes untuk rute API. `RefreshDatabase` dikomentari. Di `phpunit.xml`, `DB_CONNECTION=sqlite` dan `DB_DATABASE=:memory:` juga dikomentari. `CACHE_STORE` dan `SESSION_DRIVER` pada lingkungan tes disetel `array`, `QUEUE_CONNECTION` disetel `sync`, dan `MAIL_MAILER` disetel `array`.
+
+Pint terpasang (`laravel/pint` `v1.30.4`) dan dapat dijalankan dengan `./vendor/bin/pint`. Tidak ada skrip Composer untuk itu.
+
+## Struktur folder
+
+```text
+.
+├── app
+│   ├── Http
+│   │   ├── Controllers/Api          # controller JSON: auth, layanan, reservasi, reset kata sandi
+│   │   │   └── Admin                # controller layanan, slot, dan reservasi untuk admin
+│   │   └── Middleware               # EnsureAdmin, alias rute "admin"
+│   ├── Models                       # User, Service, TimeSlot, Reservation
+│   └── Providers                    # URL reset kata sandi di AppServiceProvider
+├── bootstrap                        # bootstrap aplikasi; alias middleware didaftarkan di app.php
+├── config                           # konfigurasi framework, termasuk database, auth, cors, dan mail
+├── database
+│   ├── factories                    # UserFactory
+│   ├── migrations                   # tiga migrasi bawaan Laravel (users, cache, jobs)
+│   └── seeders                      # DatabaseSeeder
+├── public                           # front controller index.php
+├── resources
+│   ├── css                          # app.css, Tailwind v4
+│   ├── js                           # app.js dan bootstrap.js (Axios)
+│   └── views                        # welcome.blade.php
+├── routes
+│   ├── api.php                      # rute API reservasi
+│   ├── web.php                      # GET / ke view welcome
+│   └── console.php                  # perintah Artisan "inspire"
+├── storage                          # log, cache, sesi, dan view terkompilasi
+└── tests
+    ├── Feature                      # contoh tes HTTP ke /
+    └── Unit                         # contoh tes assertTrue
+```
+
+## Lisensi
+
+`composer.json` menyatakan lisensi MIT. Itu lisensi kerangka Laravel pada skeleton ini.
