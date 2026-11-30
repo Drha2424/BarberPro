@@ -3,21 +3,35 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * Seed idempoten. Akun yang email-nya sudah ada tidak diubah dan tidak digandakan.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        User::unguarded(function () {
+            User::query()->firstOrCreate(
+                ['email' => 'test@example.com'],
+                [
+                    'name' => 'Test User',
+                    'phone' => '081234567890',
+                    'password' => 'password',
+                    'role' => 'customer',
+                ]
+            );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+            User::query()->firstOrCreate(
+                ['email' => 'admin@barberpro.test'],
+                [
+                    'name' => 'Admin Bisma',
+                    'phone' => '081298765432',
+                    'password' => 'password',
+                    'role' => 'admin',
+                ]
+            );
+        });
     }
 }
