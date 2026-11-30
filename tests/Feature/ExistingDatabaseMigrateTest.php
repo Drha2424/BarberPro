@@ -95,6 +95,8 @@ class ExistingDatabaseMigrateTest extends TestCase
 
         if (DB::getDriverName() === 'pgsql') {
             $this->assertPostgresShapeUnchanged();
+            $this->assertRowLevelSecurityWithoutPolicies();
+            $this->assertMigrationUserCanWriteSessionAndCache();
         }
 
         $this->seed(DatabaseSeeder::class);
@@ -132,6 +134,10 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertDatabaseMissing('migrations', [
             'migration' => '0001_01_01_000000_create_users_table',
         ]);
+
+        if (DB::getDriverName() === 'pgsql') {
+            $this->assertRowLevelSecurityWithoutPolicies();
+        }
     }
 
     public function test_rollback_drops_tables_this_migration_actually_created(): void
@@ -142,6 +148,11 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertTrue(Schema::hasTable('users'));
         $this->assertTrue(Schema::hasTable('reservations'));
         $this->assertTrue(Schema::hasTable('sessions'));
+
+        if (DB::getDriverName() === 'pgsql') {
+            $this->assertRowLevelSecurityWithoutPolicies();
+            $this->assertMigrationUserCanWriteSessionAndCache();
+        }
 
         $this->assertSame(0, Artisan::call('migrate:rollback', ['--force' => true]));
 
@@ -373,6 +384,58 @@ class ExistingDatabaseMigrateTest extends TestCase
              where n.nspname = 'public' and t.relname = 'time_slots' and c.contype = 'c'"
         );
         $this->assertNotNull($capacityCheck);
+    }
+
+    private function assertRowLevelSecurityWithoutPolicies(): void
+    {
+        $tables = DB::select(
+            "select c.relname, c.relrowsecurity, c.relforcerowsecurity
+             from pg_class c
+             join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = current_schema() and c.relkind = 'r'
+             order by c.relname"
+        );
+
+        $this->assertNotEmpty($tables);
+
+        foreach ($tables as $table) {
+            $this->assertTrue($this->pgBool($table->relrowsecurity), $table->relname);
+            $this->assertFalse($this->pgBool($table->relforcerowsecurity), $table->relname);
+        }
+
+        $policies = DB::selectOne(
+            'select count(*) as total
+             from pg_policy p
+             join pg_class c on c.oid = p.polrelid
+             join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = current_schema()'
+        );
+        $this->assertSame(0, (int) $policies->total);
+    }
+
+    private function assertMigrationUserCanWriteSessionAndCache(): void
+    {
+        DB::table('sessions')->insert([
+            'id' => 'rls-session',
+            'user_id' => null,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'test',
+            'payload' => 'ok',
+            'last_activity' => time(),
+        ]);
+        DB::table('cache')->insert([
+            'key' => 'rls-probe',
+            'value' => 'ok',
+            'expiration' => time() + 60,
+        ]);
+
+        $this->assertSame('ok', DB::table('sessions')->where('id', 'rls-session')->value('payload'));
+        $this->assertSame('ok', DB::table('cache')->where('key', 'rls-probe')->value('value'));
+    }
+
+    private function pgBool(mixed $value): bool
+    {
+        return $value === true || $value === 1 || $value === '1' || $value === 't' || $value === 'true';
     }
 
     private function pgsqlColumn(string $table, string $column): object
