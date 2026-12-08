@@ -5,7 +5,9 @@ use App\Http\Controllers\Api\Admin\AdminServiceController;
 use App\Http\Controllers\Api\Admin\AdminSlotController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\MidtransNotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\ServiceController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +23,10 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:5,1');
 
+// Webhook Midtrans: publik, tanpa auth:sanctum. Keaslian dicek lewat signature_key.
+Route::post('/payments/midtrans/notification', MidtransNotificationController::class)
+    ->middleware('throttle:120,1');
+
 // Wajib login (pelanggan dan admin)
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -29,6 +35,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/reservations', [ReservationController::class, 'store'])->middleware('throttle:10,1');
     Route::get('/my-reservations', [ReservationController::class, 'mine']);
     Route::get('/my-reservations/{id}', [ReservationController::class, 'showMine'])->whereUuid('id');
+    Route::post('/my-reservations/{id}/cancel', [ReservationController::class, 'cancel'])
+        ->whereUuid('id')
+        ->middleware('throttle:10,1');
+
+    // Pembayaran QRIS (pemilik reservasi atau admin)
+    Route::post('/reservations/{id}/payments/qris', [PaymentController::class, 'createQris'])
+        ->whereUuid('id')
+        ->middleware('throttle:10,1');
+    Route::get('/reservations/{id}/payments/qris', [PaymentController::class, 'status'])
+        ->whereUuid('id')
+        ->middleware('throttle:60,1');
 
     // Khusus admin
     Route::middleware('admin')->prefix('admin')->group(function () {

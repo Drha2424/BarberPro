@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
+use App\Services\Notifications\ReceiptNotifier;
+use App\Services\Payments\ReservationCancellationService;
 use App\Models\Service;
 use App\Models\TimeSlot;
 use Illuminate\Http\JsonResponse;
@@ -15,6 +17,11 @@ use Illuminate\Validation\ValidationException;
 
 class ReservationController extends Controller
 {
+    public function __construct(
+        private readonly ReceiptNotifier $receipts,
+        private readonly ReservationCancellationService $cancellations,
+    ) {}
+
     /**
      * Daftar slot untuk satu tanggal beserta sisa kapasitasnya.
      */
@@ -120,6 +127,8 @@ class ReservationController extends Controller
             ]);
         });
 
+        $this->receipts->created($reservation);
+
         return response()->json([
             'success' => true,
             'message' => 'Reservasi berhasil dibuat.',
@@ -165,6 +174,59 @@ class ReservationController extends Controller
             'success' => true,
             'data' => $reservation,
         ], 200);
+    }
+
+    /**
+     * Pelanggan membatalkan reservasinya sendiri (belum dibayar).
+     * Reservasi orang lain dijawab 404 seperti endpoint lain.
+     */
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $result = $this->cancellations->cancelByOwner($id, $request->user()->id, $data['reason'] ?? null);
+
+        if ($result['outcome'] === ReservationCancellationService::NOT_FOUND) {
+            return response()->json(['success' => false, 'message' => 'Reservasi tidak ditemukan.'], 404);
+        }
+
+        $payload = [
+            'reservation' => $this->cancelReservationPayload($result['reservation']),
+            'payment' => $result['payment']?->toApi(),
+            'payment_cancellation' => $result['payment_cancellation'],
+        ];
+
+        if ($result['outcome'] === ReservationCancellationService::PAYMENT_RECEIVED) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pembayaran QRIS sudah kami terima, jadi reservasi tidak dibatalkan. Hubungi admin bila ingin membatalkan dan meminta pengembalian dana.',
+                'data' => $payload,
+            ], 409);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Reservasi berhasil dibatalkan.',
+            'data' => $payload,
+        ], 200);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function cancelReservationPayload(Reservation $reservation): array
+    {
+        return [
+            'id' => $reservation->id,
+            'booking_code' => $reservation->booking_code,
+            'status' => $reservation->status,
+            'payment_status' => $reservation->payment_status,
+            'total_price' => (int) round((float) $reservation->total_price),
+            'cancellation_reason' => $reservation->cancellation_reason,
+            'cancelled_at' => $reservation->cancelled_at?->copy()->setTimezone(config('app.timezone'))->toIso8601String(),
+        ];
     }
 
     private function generateBookingCode(): string

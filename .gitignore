@@ -21,3 +21,8 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Local env copies (never commit credentials)
+.env.*
+!.env.example
+!.env.testing

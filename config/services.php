@@ -35,4 +35,23 @@ return [
         ],
     ],
 
+    /*
+    | Midtrans Core API (QRIS dinamis). Semua kunci dari .env, tidak ada yang
+    | di-hardcode. MIDTRANS_IS_PRODUCTION=false memakai sandbox.
+    */
+    'midtrans' => [
+        'server_key' => env('MIDTRANS_SERVER_KEY'),
+        'client_key' => env('MIDTRANS_CLIENT_KEY'),
+        // Signature Secret Key (Dashboard > Settings > Access Keys). Sejak
+        // 28 Okt 2026 bisa berbeda dari server key; kosong = pakai server key.
+        'signature_key' => env('MIDTRANS_SIGNATURE_KEY'),
+        'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
+        'sandbox_url' => 'https://api.sandbox.midtrans.com',
+        'production_url' => 'https://api.midtrans.com',
+        'qris_acquirer' => env('MIDTRANS_QRIS_ACQUIRER', 'gopay'),
+        // Midtrans menyarankan minimal 15 menit agar scheduler expiry andal.
+        'expiry_minutes' => (int) env('MIDTRANS_EXPIRY_MINUTES', 15),
+        'timeout' => (int) env('MIDTRANS_TIMEOUT', 15),
+    ],
+
 ];

@@ -23,10 +23,20 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="APP_KEY" value="base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!-- Test wajib memakai SQLite in-memory. force="true" mengalahkan variabel shell/.env, dan DB_URL dikosongkan supaya tidak menimpa DB_CONNECTION. -->
+        <env name="DB_CONNECTION" value="sqlite" force="true"/>
+        <env name="DB_DATABASE" value=":memory:" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+        <env name="DB_HOST" value="127.0.0.1" force="true"/>
         <env name="DB_SSLMODE" value="prefer"/>
+        <env name="LOG_CHANNEL" value="null"/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="MIDTRANS_SERVER_KEY" value="SB-Mid-server-FAKE-TESTING-KEY" force="true"/>
+        <env name="MIDTRANS_CLIENT_KEY" value="SB-Mid-client-FAKE-TESTING-KEY" force="true"/>
+        <env name="MIDTRANS_SIGNATURE_KEY" value="" force="true"/>
+        <env name="MIDTRANS_IS_PRODUCTION" value="false" force="true"/>
+        <env name="MIDTRANS_QRIS_ACQUIRER" value="gopay" force="true"/>
+        <env name="MIDTRANS_EXPIRY_MINUTES" value="15" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

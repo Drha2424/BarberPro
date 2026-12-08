@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateReservationRequest;
 use App\Models\Reservation;
+use App\Services\Notifications\ReceiptNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class AdminReservationController extends Controller
 {
+    public function __construct(private readonly ReceiptNotifier $receipts) {}
+
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
@@ -72,7 +75,19 @@ class AdminReservationController extends Controller
             $data['status'] = 'Confirmed';
         }
 
+        $wasPaid = $reservation->payment_status === 'Paid';
+        $wasCancelled = $reservation->status === 'Cancelled';
+
         $reservation->update($data);
+
+        // Email hanya pada transisi nyata, jadi PUT berulang tidak mengirim ulang.
+        if (! $wasPaid && $reservation->payment_status === 'Paid') {
+            $this->receipts->paid($reservation);
+        }
+
+        if (! $wasCancelled && $reservation->status === 'Cancelled') {
+            $this->receipts->cancelled($reservation);
+        }
 
         return response()->json([
             'success' => true,

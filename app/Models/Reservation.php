@@ -30,16 +30,29 @@ class Reservation extends Model
         'total_price',
         'status',
         'payment_status',
+        'cancellation_reason',
+        'cancelled_at',
     ];
 
     protected $casts = [
         'booking_date' => 'date:Y-m-d',
         'total_price' => 'float',
+        'cancelled_at' => 'datetime',
     ];
 
     public function service()
     {
         return $this->belongsTo(Service::class);
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
     }
 
     // Reservasi yang masih memakai slot (selain yang dibatalkan)

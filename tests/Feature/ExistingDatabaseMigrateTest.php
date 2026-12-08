@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,6 +40,10 @@ class ExistingDatabaseMigrateTest extends TestCase
     {
         DB::disconnect();
 
+        // Test ini menjatuhkan/me-rollback skema. Paksa RefreshDatabase pada
+        // test berikutnya (misalnya di Postgres lokal) untuk migrate ulang.
+        RefreshDatabaseState::$migrated = false;
+
         if ($this->sqlitePath !== null && is_file($this->sqlitePath)) {
             unlink($this->sqlitePath);
         }
@@ -61,6 +66,10 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertTrue(Schema::hasTable('jobs'));
         $this->assertTrue(Schema::hasTable('job_batches'));
         $this->assertTrue(Schema::hasTable('failed_jobs'));
+        $this->assertTrue(Schema::hasTable('payments'));
+        $this->assertTrue(Schema::hasColumn('payments', 'order_id'));
+        $this->assertTrue(Schema::hasColumn('reservations', 'cancellation_reason'));
+        $this->assertTrue(Schema::hasColumn('reservations', 'cancelled_at'));
         $this->assertTrue(Schema::hasColumn('users', 'email_verified_at'));
         $this->assertTrue(Schema::hasColumn('users', 'remember_token'));
         $this->assertTrue(Schema::hasIndex('reservations', 'reservations_booking_date_index'));
@@ -97,6 +106,7 @@ class ExistingDatabaseMigrateTest extends TestCase
             $this->assertPostgresShapeUnchanged();
             $this->assertRowLevelSecurityWithoutPolicies();
             $this->assertMigrationUserCanWriteSessionAndCache();
+            $this->assertPaymentsRowLevelSecurityAndWritable();
         }
 
         $this->seed(DatabaseSeeder::class);
@@ -119,6 +129,10 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertFalse(Schema::hasTable('sessions'));
         $this->assertFalse(Schema::hasTable('cache'));
         $this->assertFalse(Schema::hasTable('jobs'));
+        $this->assertFalse(Schema::hasTable('payments'));
+        // Kolom pembatalan ditambahkan migrasi ini sendiri, jadi ikut dilepas; baris reservasi lama tetap.
+        $this->assertFalse(Schema::hasColumn('reservations', 'cancellation_reason'));
+        $this->assertFalse(Schema::hasColumn('reservations', 'cancelled_at'));
         $this->assertFalse(Schema::hasColumn('users', 'email_verified_at'));
         $this->assertFalse(Schema::hasColumn('users', 'remember_token'));
         $this->assertFalse(Schema::hasIndex('reservations', 'reservations_booking_date_index'));
@@ -148,6 +162,7 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertTrue(Schema::hasTable('users'));
         $this->assertTrue(Schema::hasTable('reservations'));
         $this->assertTrue(Schema::hasTable('sessions'));
+        $this->assertTrue(Schema::hasTable('payments'));
 
         if (DB::getDriverName() === 'pgsql') {
             $this->assertRowLevelSecurityWithoutPolicies();
@@ -159,6 +174,7 @@ class ExistingDatabaseMigrateTest extends TestCase
         $this->assertFalse(Schema::hasTable('users'));
         $this->assertFalse(Schema::hasTable('reservations'));
         $this->assertFalse(Schema::hasTable('sessions'));
+        $this->assertFalse(Schema::hasTable('payments'));
         $this->assertFalse(Schema::hasTable('services'));
         $this->assertFalse(Schema::hasTable('personal_access_tokens'));
         $this->assertFalse(Schema::hasTable('migration_created_objects'));
@@ -411,6 +427,36 @@ class ExistingDatabaseMigrateTest extends TestCase
              where n.nspname = current_schema()'
         );
         $this->assertSame(0, (int) $policies->total);
+    }
+
+    /**
+     * payments dibuat setelah migrasi RLS 2026_11_30_120100, jadi harus
+     * menyalakan RLS-nya sendiri. Laravel (postgres) tetap bisa menulis.
+     */
+    private function assertPaymentsRowLevelSecurityAndWritable(): void
+    {
+        $row = DB::selectOne(
+            "select c.relrowsecurity, c.relforcerowsecurity
+             from pg_class c
+             join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = current_schema() and c.relname = 'payments'"
+        );
+
+        $this->assertNotNull($row);
+        $this->assertTrue($this->pgBool($row->relrowsecurity));
+        $this->assertFalse($this->pgBool($row->relforcerowsecurity));
+
+        DB::table('payments')->insert([
+            'id' => '66666666-6666-4666-8666-666666666666',
+            'reservation_id' => self::RESERVATION_ID,
+            'order_id' => 'BP-KEEP01-RLSTEST1',
+            'gross_amount' => 55000,
+            'transaction_status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->assertSame(1, DB::table('payments')->where('order_id', 'BP-KEEP01-RLSTEST1')->count());
+        DB::table('payments')->where('order_id', 'BP-KEEP01-RLSTEST1')->delete();
     }
 
     private function assertMigrationUserCanWriteSessionAndCache(): void

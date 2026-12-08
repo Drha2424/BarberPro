@@ -1,0 +1,1123 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "BarberPro API",
+        "description": "Dokumentasi REST API BarberPro. Endpoint admin membutuhkan token Sanctum dan role admin.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "http://127.0.0.1:8000",
+            "description": "Server lokal Laravel"
+        }
+    ],
+    "paths": {
+        "/api/register": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Registrasi pelanggan",
+                "operationId": "register",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name",
+                                    "email",
+                                    "phone",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Budi",
+                                        "maxLength": 255
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    },
+                                    "phone": {
+                                        "type": "string",
+                                        "pattern": "^\\+?[0-9]{8,15}$",
+                                        "example": "+628123456789"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "Rahasia123",
+                                        "minLength": 8
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Registrasi berhasil; respons berisi token dan data user."
+                    },
+                    "422": {
+                        "description": "Validasi gagal, misalnya email sudah digunakan atau nomor telepon tidak valid."
+                    }
+                }
+            }
+        },
+        "/api/login": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Login",
+                "operationId": "login",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "Rahasia123"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login berhasil; respons berisi token dan data user."
+                    },
+                    "401": {
+                        "description": "Email atau password salah."
+                    },
+                    "422": {
+                        "description": "Validasi input gagal."
+                    }
+                }
+            }
+        },
+        "/api/logout": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Logout dan hapus token yang sedang digunakan",
+                "operationId": "logout",
+                "responses": {
+                    "200": {
+                        "description": "Logout berhasil."
+                    },
+                    "401": {
+                        "description": "Token tidak ada atau tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/me": {
+            "get": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Informasi user yang sedang login",
+                "operationId": "me",
+                "responses": {
+                    "200": {
+                        "description": "Berhasil mengambil data user."
+                    },
+                    "401": {
+                        "description": "Token tidak ada atau tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/forgot-password": {
+            "post": {
+                "tags": [
+                    "Password Reset"
+                ],
+                "summary": "Meminta link reset password",
+                "operationId": "forgotPassword",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pesan respons dibuat sama untuk membantu mencegah penebakan email terdaftar."
+                    },
+                    "422": {
+                        "description": "Validasi email gagal."
+                    }
+                }
+            }
+        },
+        "/api/reset-password": {
+            "post": {
+                "tags": [
+                    "Password Reset"
+                ],
+                "summary": "Mengubah password dengan token reset email",
+                "operationId": "resetPassword",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "token",
+                                    "email",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "example": "token-dari-email"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "PasswordBaru123",
+                                        "minLength": 8
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Password berhasil diubah dan token login lama dihapus."
+                    },
+                    "422": {
+                        "description": "Validasi gagal atau token reset tidak valid/kedaluwarsa."
+                    }
+                }
+            }
+        },
+        "/api/services": {
+            "get": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Daftar layanan aktif",
+                "operationId": "listServices",
+                "responses": {
+                    "200": {
+                        "description": "Daftar layanan aktif berhasil diambil."
+                    }
+                }
+            }
+        },
+        "/api/services/{id}": {
+            "get": {
+                "tags": [
+                    "Services"
+                ],
+                "summary": "Detail layanan aktif",
+                "operationId": "showService",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID layanan",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail layanan berhasil diambil."
+                    },
+                    "404": {
+                        "description": "Layanan tidak ditemukan atau tidak aktif."
+                    },
+                    "422": {
+                        "description": "Format UUID tidak valid."
+                    }
+                }
+            }
+        },
+        "/api/slots": {
+            "get": {
+                "tags": [
+                    "Slots"
+                ],
+                "summary": "Daftar slot dan sisa kapasitas untuk tanggal tertentu",
+                "operationId": "listAvailableSlots",
+                "parameters": [
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Tanggal reservasi; hari ini atau setelahnya",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "example": "2026-11-01"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar slot berisi time, remaining, dan available."
+                    },
+                    "422": {
+                        "description": "Tanggal wajib, format harus YYYY-MM-DD, dan tidak boleh sebelum hari ini."
+                    }
+                }
+            }
+        },
+        "/api/reservations": {
+            "post": {
+                "tags": [
+                    "Customer Reservations"
+                ],
+                "summary": "Membuat reservasi pelanggan",
+                "operationId": "createReservation",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "service_id",
+                                    "booking_date",
+                                    "booking_time",
+                                    "payment_method"
+                                ],
+                                "properties": {
+                                    "service_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "example": "11111111-1111-4111-8111-111111111111"
+                                    },
+                                    "booking_date": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2026-11-01"
+                                    },
+                                    "booking_time": {
+                                        "type": "string",
+                                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                        "example": "10:30"
+                                    },
+                                    "notes": {
+                                        "type": "string",
+                                        "example": "Potong pendek",
+                                        "nullable": true,
+                                        "maxLength": 255
+                                    },
+                                    "payment_method": {
+                                        "type": "string",
+                                        "example": "CASH",
+                                        "enum": [
+                                            "CASH",
+                                            "QRIS"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Reservasi dibuat; harga dan identitas pelanggan diambil dari data server."
+                    },
+                    "401": {
+                        "description": "Token tidak ada atau tidak valid."
+                    },
+                    "422": {
+                        "description": "Input tidak valid, akun belum memiliki nomor telepon, layanan tidak aktif, atau slot tidak tersedia/penuh."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/my-reservations": {
+            "get": {
+                "tags": [
+                    "Customer Reservations"
+                ],
+                "summary": "Daftar reservasi pelanggan yang sedang login",
+                "operationId": "listMyReservations",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar reservasi dengan pagination (20 data per halaman)."
+                    },
+                    "401": {
+                        "description": "Token tidak ada atau tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/my-reservations/{id}": {
+            "get": {
+                "tags": [
+                    "Customer Reservations"
+                ],
+                "summary": "Detail reservasi milik pelanggan yang sedang login",
+                "operationId": "showMyReservation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID reservasi",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail reservasi berhasil diambil."
+                    },
+                    "401": {
+                        "description": "Token tidak ada atau tidak valid."
+                    },
+                    "404": {
+                        "description": "Reservasi tidak ditemukan atau bukan milik user ini."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/services": {
+            "get": {
+                "tags": [
+                    "Admin - Services"
+                ],
+                "summary": "Daftar semua layanan, termasuk nonaktif",
+                "operationId": "adminListServices",
+                "responses": {
+                    "200": {
+                        "description": "Daftar semua layanan."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Admin - Services"
+                ],
+                "summary": "Membuat layanan",
+                "operationId": "adminCreateService",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name",
+                                    "price",
+                                    "duration_minutes"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Haircut",
+                                        "maxLength": 255
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Potong rambut reguler",
+                                        "nullable": true,
+                                        "maxLength": 500
+                                    },
+                                    "price": {
+                                        "type": "number",
+                                        "example": 50000,
+                                        "maximum": 9999999999,
+                                        "minimum": 0
+                                    },
+                                    "duration_minutes": {
+                                        "type": "integer",
+                                        "example": 30,
+                                        "maximum": 600,
+                                        "minimum": 5
+                                    },
+                                    "icon": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9_]+$",
+                                        "example": "scissors",
+                                        "nullable": true,
+                                        "maxLength": 50
+                                    },
+                                    "badge": {
+                                        "type": "string",
+                                        "example": "Popular",
+                                        "nullable": true,
+                                        "maxLength": 50
+                                    },
+                                    "is_active": {
+                                        "type": "boolean",
+                                        "example": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Layanan berhasil dibuat."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "422": {
+                        "description": "Validasi input gagal."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/services/{id}": {
+            "put": {
+                "tags": [
+                    "Admin - Services"
+                ],
+                "summary": "Memperbarui layanan",
+                "operationId": "adminUpdateService",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID layanan",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Haircut Premium",
+                                        "maxLength": 255
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 500
+                                    },
+                                    "price": {
+                                        "type": "number",
+                                        "example": 75000,
+                                        "maximum": 9999999999,
+                                        "minimum": 0
+                                    },
+                                    "duration_minutes": {
+                                        "type": "integer",
+                                        "example": 45,
+                                        "maximum": 600,
+                                        "minimum": 5
+                                    },
+                                    "icon": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9_]+$",
+                                        "nullable": true,
+                                        "maxLength": 50
+                                    },
+                                    "badge": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 50
+                                    },
+                                    "is_active": {
+                                        "type": "boolean",
+                                        "example": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Layanan berhasil diperbarui."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Layanan tidak ditemukan."
+                    },
+                    "422": {
+                        "description": "Validasi input gagal atau UUID tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Admin - Services"
+                ],
+                "summary": "Menghapus layanan yang belum memiliki riwayat reservasi",
+                "operationId": "adminDeleteService",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID layanan",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Layanan berhasil dihapus."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Layanan tidak ditemukan."
+                    },
+                    "409": {
+                        "description": "Layanan sudah memiliki riwayat reservasi; nonaktifkan layanan sebagai gantinya."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/slots": {
+            "get": {
+                "tags": [
+                    "Admin - Slots"
+                ],
+                "summary": "Daftar semua slot waktu",
+                "operationId": "adminListSlots",
+                "responses": {
+                    "200": {
+                        "description": "Daftar slot waktu."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Admin - Slots"
+                ],
+                "summary": "Membuat slot waktu",
+                "operationId": "adminCreateSlot",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "slot_time",
+                                    "capacity"
+                                ],
+                                "properties": {
+                                    "slot_time": {
+                                        "type": "string",
+                                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                                        "example": "10:30"
+                                    },
+                                    "capacity": {
+                                        "type": "integer",
+                                        "example": 3,
+                                        "maximum": 50,
+                                        "minimum": 0
+                                    },
+                                    "is_active": {
+                                        "type": "boolean",
+                                        "example": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Slot berhasil dibuat."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "422": {
+                        "description": "Validasi gagal atau slot dengan jam tersebut sudah ada."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/slots/{id}": {
+            "put": {
+                "tags": [
+                    "Admin - Slots"
+                ],
+                "summary": "Memperbarui kapasitas atau status aktif slot",
+                "operationId": "adminUpdateSlot",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID slot",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "capacity": {
+                                        "type": "integer",
+                                        "example": 4,
+                                        "maximum": 50,
+                                        "minimum": 0
+                                    },
+                                    "is_active": {
+                                        "type": "boolean",
+                                        "example": false
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Slot berhasil diperbarui."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Slot tidak ditemukan."
+                    },
+                    "422": {
+                        "description": "Validasi input gagal."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Admin - Slots"
+                ],
+                "summary": "Menghapus slot waktu",
+                "operationId": "adminDeleteSlot",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID slot",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Slot berhasil dihapus."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Slot tidak ditemukan."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/reservations": {
+            "get": {
+                "tags": [
+                    "Admin - Reservations"
+                ],
+                "summary": "Daftar reservasi dengan filter opsional",
+                "operationId": "adminListReservations",
+                "parameters": [
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "example": "2026-11-01"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "Pending",
+                                "Confirmed",
+                                "Cancelled",
+                                "Completed"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "payment_status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "Pending",
+                                "Paid",
+                                "Refunded"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar reservasi dengan pagination 20 data per halaman."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "422": {
+                        "description": "Format filter atau nilai status tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/reservations/{id}": {
+            "get": {
+                "tags": [
+                    "Admin - Reservations"
+                ],
+                "summary": "Detail reservasi untuk admin",
+                "operationId": "adminShowReservation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID reservasi",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail reservasi berhasil diambil."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Reservasi tidak ditemukan."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Admin - Reservations"
+                ],
+                "summary": "Mengubah status reservasi dan status pembayaran",
+                "operationId": "adminUpdateReservation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "UUID reservasi",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "example": "Confirmed",
+                                        "enum": [
+                                            "Pending",
+                                            "Confirmed",
+                                            "Cancelled",
+                                            "Completed"
+                                        ]
+                                    },
+                                    "payment_status": {
+                                        "type": "string",
+                                        "example": "Paid",
+                                        "enum": [
+                                            "Pending",
+                                            "Paid",
+                                            "Refunded"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Reservasi berhasil diperbarui."
+                    },
+                    "401": {
+                        "description": "Belum login/token tidak valid."
+                    },
+                    "403": {
+                        "description": "Hanya admin yang diizinkan."
+                    },
+                    "404": {
+                        "description": "Reservasi tidak ditemukan."
+                    },
+                    "422": {
+                        "description": "Nilai status tidak valid."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "description": "Login/register untuk memperoleh token, lalu gunakan token pada tombol Authorize.",
+                "bearerFormat": "Sanctum token",
+                "scheme": "bearer"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Authentication",
+            "description": "Authentication"
+        },
+        {
+            "name": "Password Reset",
+            "description": "Password Reset"
+        },
+        {
+            "name": "Services",
+            "description": "Services"
+        },
+        {
+            "name": "Slots",
+            "description": "Slots"
+        },
+        {
+            "name": "Customer Reservations",
+            "description": "Customer Reservations"
+        },
+        {
+            "name": "Admin - Services",
+            "description": "Admin - Services"
+        },
+        {
+            "name": "Admin - Slots",
+            "description": "Admin - Slots"
+        },
+        {
+            "name": "Admin - Reservations",
+            "description": "Admin - Reservations"
+        }
+    ]
+}
