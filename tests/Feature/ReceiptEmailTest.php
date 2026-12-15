@@ -37,7 +37,27 @@ class ReceiptEmailTest extends TestCase
         ]);
     }
 
-    public function test_creating_a_reservation_sends_one_created_email_to_the_account_email(): void
+    public function test_cash_booking_sends_one_created_email_to_the_account_email(): void
+    {
+        TimeSlot::query()->create(['slot_time' => '10:00:00', 'capacity' => 2, 'is_active' => true]);
+
+        Sanctum::actingAs($this->customer);
+
+        $this->postJson('/api/reservations', [
+            'service_id' => $this->service->id,
+            'booking_date' => now()->addDay()->toDateString(),
+            'booking_time' => '10:00',
+            'payment_method' => 'CASH',
+        ])->assertCreated();
+
+        Mail::assertQueued(ReservationCreatedMail::class, 1);
+        Mail::assertQueued(ReservationCreatedMail::class, fn (ReservationCreatedMail $mail) => $mail->hasTo($this->customer->email)
+            && $mail->reservation->payment_method === 'CASH');
+        Mail::assertNotQueued(PaymentReceivedMail::class);
+        Mail::assertNotQueued(ReservationCancelledMail::class);
+    }
+
+    public function test_qris_booking_sends_no_created_email(): void
     {
         TimeSlot::query()->create(['slot_time' => '10:00:00', 'capacity' => 2, 'is_active' => true]);
 
@@ -50,11 +70,38 @@ class ReceiptEmailTest extends TestCase
             'payment_method' => 'QRIS',
         ])->assertCreated();
 
-        Mail::assertQueued(ReservationCreatedMail::class, 1);
-        Mail::assertQueued(ReservationCreatedMail::class, fn (ReservationCreatedMail $mail) => $mail->hasTo($this->customer->email)
-            && $mail->reservation->payment_method === 'QRIS');
+        Mail::assertNotQueued(ReservationCreatedMail::class);
         Mail::assertNotQueued(PaymentReceivedMail::class);
         Mail::assertNotQueued(ReservationCancelledMail::class);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_qris_booking_then_payment_success_sends_only_the_paid_email_once(): void
+    {
+        TimeSlot::query()->create(['slot_time' => '10:00:00', 'capacity' => 2, 'is_active' => true]);
+
+        Sanctum::actingAs($this->customer);
+
+        $id = $this->postJson('/api/reservations', [
+            'service_id' => $this->service->id,
+            'booking_date' => now()->addDay()->toDateString(),
+            'booking_time' => '10:00',
+            'payment_method' => 'QRIS',
+        ])->assertCreated()->json('data.id');
+
+        Mail::assertNothingQueued();
+
+        $reservation = Reservation::query()->findOrFail($id);
+        $payment = $this->pendingPayment($reservation);
+        $payload = $this->notification($payment, 'settlement');
+
+        $this->postJson(self::WEBHOOK, $payload)->assertOk()->assertJsonPath('result', 'paid');
+        $this->postJson(self::WEBHOOK, $payload)->assertOk()->assertJsonPath('result', 'duplicate');
+
+        Mail::assertNotQueued(ReservationCreatedMail::class);
+        Mail::assertQueued(PaymentReceivedMail::class, 1);
+        Mail::assertQueued(PaymentReceivedMail::class, fn (PaymentReceivedMail $mail) => $mail->hasTo($this->customer->email)
+            && $mail->reservation->id === $id);
     }
 
     public function test_failed_booking_validation_sends_nothing(): void

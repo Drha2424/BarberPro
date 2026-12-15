@@ -15,7 +15,7 @@ use OpenApi\Attributes as OA;
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'Sanctum token',
-    description: 'Login/register untuk memperoleh token, lalu gunakan token pada tombol Authorize.'
+    description: 'Login (akun terverifikasi) atau verifikasi OTP untuk memperoleh token, lalu gunakan token pada tombol Authorize.'
 )]
 class OpenApiSpec
 {
@@ -36,7 +36,8 @@ class OpenApiSpec
             ]
         )),
         responses: [
-            new OA\Response(response: 201, description: 'Registrasi berhasil; respons berisi token dan data user.'),
+            new OA\Response(response: 201, description: 'Registrasi berhasil dan kode OTP dikirim ke email. Tidak ada token: token diberikan setelah OTP diverifikasi di /api/email/verify-otp. otp_sent=false berarti email gagal dikirim; gunakan kirim ulang.'),
+            new OA\Response(response: 429, description: 'Terlalu banyak request (throttle 5 per menit).'),
             new OA\Response(response: 422, description: 'Validasi gagal, misalnya email sudah digunakan atau nomor telepon tidak valid.')
         ]
     )]
@@ -57,7 +58,9 @@ class OpenApiSpec
         responses: [
             new OA\Response(response: 200, description: 'Login berhasil; respons berisi token dan data user.'),
             new OA\Response(response: 401, description: 'Email atau password salah.'),
-            new OA\Response(response: 422, description: 'Validasi input gagal.')
+            new OA\Response(response: 403, description: 'Password benar tetapi email belum diverifikasi: code EMAIL_NOT_VERIFIED, tanpa token. OTP baru dikirim kecuali masih dalam cooldown 60 detik (otp_cooldown=true). Berlaku juga untuk akun lama dan admin.'),
+            new OA\Response(response: 422, description: 'Validasi input gagal.'),
+            new OA\Response(response: 429, description: 'Terlalu banyak request (throttle 5 per menit).')
         ]
     )]
     public function login(): void {}
@@ -103,6 +106,45 @@ class OpenApiSpec
         ]
     )]
     public function forgotPassword(): void {}
+
+    #[OA\Post(
+        path: '/api/email/verify-otp',
+        operationId: 'verifyEmailOtp',
+        summary: 'Verifikasi email dengan kode OTP 6 digit',
+        description: 'Kode berlaku 10 menit dan maksimal 5 kali salah. Berhasil: email_verified_at diisi dan token Sanctum dikembalikan.',
+        tags: ['Authentication'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['email', 'otp'],
+            properties: [
+                new OA\Property(property: 'email', type: 'string', format: 'email', example: 'budi@example.com'),
+                new OA\Property(property: 'otp', type: 'string', pattern: '^[0-9]{6}$', example: '042317')
+            ]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'Email terverifikasi; respons berisi token dan data user.'),
+            new OA\Response(response: 422, description: 'Validasi gagal, atau code OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED.'),
+            new OA\Response(response: 429, description: 'Terlalu banyak request (throttle 10 per menit per IP).')
+        ]
+    )]
+    public function verifyEmailOtp(): void {}
+
+    #[OA\Post(
+        path: '/api/email/resend-otp',
+        operationId: 'resendEmailOtp',
+        summary: 'Kirim ulang kode OTP verifikasi email',
+        description: 'Respons selalu sama untuk email terdaftar, tidak terdaftar, maupun sudah terverifikasi. Kode baru membatalkan kode lama. Jeda kirim ulang 60 detik.',
+        tags: ['Authentication'],
+        requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(
+            required: ['email'],
+            properties: [new OA\Property(property: 'email', type: 'string', format: 'email', example: 'budi@example.com')]
+        )),
+        responses: [
+            new OA\Response(response: 200, description: 'Permintaan diterima (pesan sama apa pun status email).'),
+            new OA\Response(response: 422, description: 'Validasi email gagal.'),
+            new OA\Response(response: 429, description: 'Masih dalam cooldown: code OTP_RESEND_COOLDOWN dan retry_after (detik); atau throttle 5 per menit per IP.')
+        ]
+    )]
+    public function resendEmailOtp(): void {}
 
     #[OA\Post(
         path: '/api/reset-password',

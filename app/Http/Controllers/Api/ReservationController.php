@@ -127,7 +127,11 @@ class ReservationController extends Controller
             ]);
         });
 
-        $this->receipts->created($reservation);
+        // CASH: nota langsung dikirim. QRIS: nota baru dikirim setelah pembayaran
+        // dikonfirmasi Midtrans (lihat QrisPaymentService), jadi tidak dikirim di sini.
+        if ($reservation->payment_method !== 'QRIS') {
+            $this->receipts->created($reservation);
+        }
 
         return response()->json([
             'success' => true,

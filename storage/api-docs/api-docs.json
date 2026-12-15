@@ -59,7 +59,10 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Registrasi berhasil; respons berisi token dan data user."
+                        "description": "Registrasi berhasil dan kode OTP dikirim ke email. Tidak ada token: token diberikan setelah OTP diverifikasi di /api/email/verify-otp. otp_sent=false berarti email gagal dikirim; gunakan kirim ulang."
+                    },
+                    "429": {
+                        "description": "Terlalu banyak request (throttle 5 per menit)."
                     },
                     "422": {
                         "description": "Validasi gagal, misalnya email sudah digunakan atau nomor telepon tidak valid."
@@ -106,8 +109,14 @@
                     "401": {
                         "description": "Email atau password salah."
                     },
+                    "403": {
+                        "description": "Password benar tetapi email belum diverifikasi: code EMAIL_NOT_VERIFIED, tanpa token. OTP baru dikirim kecuali masih dalam cooldown 60 detik (otp_cooldown=true). Berlaku juga untuk akun lama dan admin."
+                    },
                     "422": {
                         "description": "Validasi input gagal."
+                    },
+                    "429": {
+                        "description": "Terlalu banyak request (throttle 5 per menit)."
                     }
                 }
             }
@@ -189,6 +198,94 @@
                     },
                     "422": {
                         "description": "Validasi email gagal."
+                    }
+                }
+            }
+        },
+        "/api/email/verify-otp": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Verifikasi email dengan kode OTP 6 digit",
+                "description": "Kode berlaku 10 menit dan maksimal 5 kali salah. Berhasil: email_verified_at diisi dan token Sanctum dikembalikan.",
+                "operationId": "verifyEmailOtp",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email",
+                                    "otp"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    },
+                                    "otp": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{6}$",
+                                        "example": "042317"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Email terverifikasi; respons berisi token dan data user."
+                    },
+                    "422": {
+                        "description": "Validasi gagal, atau code OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED."
+                    },
+                    "429": {
+                        "description": "Terlalu banyak request (throttle 10 per menit per IP)."
+                    }
+                }
+            }
+        },
+        "/api/email/resend-otp": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Kirim ulang kode OTP verifikasi email",
+                "description": "Respons selalu sama untuk email terdaftar, tidak terdaftar, maupun sudah terverifikasi. Kode baru membatalkan kode lama. Jeda kirim ulang 60 detik.",
+                "operationId": "resendEmailOtp",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "email"
+                                ],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Permintaan diterima (pesan sama apa pun status email)."
+                    },
+                    "422": {
+                        "description": "Validasi email gagal."
+                    },
+                    "429": {
+                        "description": "Masih dalam cooldown: code OTP_RESEND_COOLDOWN dan retry_after (detik); atau throttle 5 per menit per IP."
                     }
                 }
             }
@@ -1080,7 +1177,7 @@
         "securitySchemes": {
             "bearerAuth": {
                 "type": "http",
-                "description": "Login/register untuk memperoleh token, lalu gunakan token pada tombol Authorize.",
+                "description": "Login (akun terverifikasi) atau verifikasi OTP untuk memperoleh token, lalu gunakan token pada tombol Authorize.",
                 "bearerFormat": "Sanctum token",
                 "scheme": "bearer"
             }
