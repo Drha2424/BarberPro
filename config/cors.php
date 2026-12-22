@@ -19,7 +19,13 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    'allowed_origins' => array_values(array_unique(array_filter([
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'https://barberpro-elegant-hairstylist.vercel.app',
+        // Origin tambahan dari FRONTEND_URL (tanpa trailing slash).
+        rtrim((string) env('FRONTEND_URL', ''), '/'),
+    ]))),
 
     'allowed_origins_patterns' => [],
 
