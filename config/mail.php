@@ -65,6 +65,12 @@ return [
             'transport' => 'resend',
         ],
 
+        // Brevo Transactional Email API lewat HTTPS (lihat App\Mail\Transport\BrevoApiTransport).
+        // Kunci dan timeout ada di config/services.php (BREVO_API_KEY, BREVO_TIMEOUT).
+        'brevo' => [
+            'transport' => 'brevo',
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),
