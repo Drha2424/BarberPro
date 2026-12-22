@@ -12,6 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Railway (dan proxy HTTPS lain) meneruskan X-Forwarded-Proto/Host;
+        // tanpa ini URL yang dihasilkan Laravel tetap http://.
+        $middleware->trustProxies(at: '*');
+
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureAdmin::class,
             'verified.email' => \App\Http\Middleware\EnsureEmailVerified::class,
